@@ -1,10 +1,3 @@
-<!--
-  Velo Healthcare – Home hero slider
-  Paste this whole block into ONE Elementor "HTML" widget at the top of the Home page.
-  Elementor settings for the parent Container/Section:
-    - Content Width: Full Width   - Padding: 0 on all sides   - Gap: 0
-  Widget: Advanced > Margin 0 / Padding 0.
--->
 <section class="velo-hero" aria-roledescription="carousel" aria-label="Velo Healthcare featured products" data-autoplay="5000">
   <div class="velo-hero__slides" aria-live="off">
     <article class="velo-hero__slide is-active" aria-roledescription="slide" aria-label="1 of 3">
@@ -99,10 +92,13 @@
 
   .velo-hero__inner { position: relative; z-index: 1; width: 100%; max-width: var(--vh-max); margin: 0 auto; padding: 64px var(--vh-pad) 110px; }
   .velo-hero__copy { width: min(100%, 540px); }
-  .velo-hero__slide.is-active .velo-hero__copy > * { animation: velo-hero-up .7s ease both; }
-  .velo-hero__slide.is-active .velo-hero__copy > :nth-child(2) { animation-delay: .08s; }
-  .velo-hero__slide.is-active .velo-hero__copy > :nth-child(3) { animation-delay: .16s; }
-  .velo-hero__slide.is-active .velo-hero__copy > :nth-child(4) { animation-delay: .24s; }
+  .velo-hero__slide.is-active .velo-hero__eyebrow,
+  .velo-hero__slide.is-active .velo-hero__title,
+  .velo-hero__slide.is-active .velo-hero__text,
+  .velo-hero__slide.is-active .velo-hero__cta { animation: velo-hero-up .7s ease both; }
+  .velo-hero__slide.is-active .velo-hero__title { animation-delay: .08s; }
+  .velo-hero__slide.is-active .velo-hero__text { animation-delay: .16s; }
+  .velo-hero__slide.is-active .velo-hero__cta { animation-delay: .24s; }
   @keyframes velo-hero-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
   .velo-hero__eyebrow {
@@ -173,7 +169,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .velo-hero__slide, .velo-hero__slide.is-active, .velo-hero__media img, .velo-hero .velo-hero__cta { transition: none; }
-    .velo-hero__slide.is-active .velo-hero__copy > * { animation: none; }
+    .velo-hero__slide.is-active .velo-hero__eyebrow, .velo-hero__slide.is-active .velo-hero__title,
+    .velo-hero__slide.is-active .velo-hero__text, .velo-hero__slide.is-active .velo-hero__cta { animation: none; }
   }
 </style>
 
@@ -185,7 +182,7 @@
 
       var slides = Array.prototype.slice.call(root.querySelectorAll('.velo-hero__slide'));
       var dots = Array.prototype.slice.call(root.querySelectorAll('.velo-hero__dots button'));
-      if (slides.length < 2) return;
+      if (slides.length === 0 || slides.length === 1) return;
 
       var delay = parseInt(root.dataset.autoplay, 10) || 5000;
       var current = 0;
@@ -200,7 +197,7 @@
           slide.classList.toggle('is-active', active);
           if (active) slide.removeAttribute('aria-hidden'); else slide.setAttribute('aria-hidden', 'true');
           slide.inert = !active;
-          if (active) { // load lazy images of the upcoming slide early
+          if (active) { /* load the next slide's image early */
             var nextImg = slides[(i + 1) % slides.length].querySelector('img');
             if (nextImg) nextImg.loading = 'eager';
           }
@@ -224,11 +221,11 @@
       });
       dots.forEach(function (dot, i) { dot.addEventListener('click', function () { go(i); }); });
 
-      // Pause on real mouse hover only (touch "hover" never ends on phones and would freeze the slider)
+      /* Pause on real mouse hover only (touch "hover" never ends on phones and would freeze the slider) */
       root.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { hovering = true; stop(); } });
       root.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') { hovering = false; play(); } });
 
-      // Pause while a keyboard user is inside the slider
+      /* Pause while a keyboard user is inside the slider */
       root.addEventListener('focusin', function (e) {
         var kb = true;
         try { kb = e.target.matches(':focus-visible'); } catch (err) {}
@@ -242,14 +239,17 @@
         if (e.key === 'ArrowLeft') { e.preventDefault(); go(current - 1); }
       });
 
-      // Swipe on touch screens
+      /* Swipe on touch screens */
       var startX = null, startY = null;
       root.addEventListener('touchstart', function (e) { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }, { passive: true });
       root.addEventListener('touchend', function (e) {
         if (startX === null) return;
         var dx = e.changedTouches[0].clientX - startX;
         var dy = e.changedTouches[0].clientY - startY;
-        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) go(current + (dx < 0 ? 1 : -1));
+        var ax = Math.abs(dx);
+        var ay = Math.abs(dy);
+        /* horizontal swipe longer than 45px: left = next, right = previous */
+        if (Math.sign(Math.min(ax - 45, ax - ay)) === 1) go(current - Math.sign(dx));
         startX = startY = null;
       }, { passive: true });
 
@@ -263,13 +263,14 @@
       document.querySelectorAll('.velo-hero').forEach(initVeloHero);
     }
 
-    // Works with normal load, deferred/optimised JS (WP Rocket, LiteSpeed…) and the Elementor editor
+    /* Works with normal load, deferred/optimised JS (WP Rocket, LiteSpeed) and the Elementor editor */
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
     window.addEventListener('load', boot);
     if (window.jQuery) {
       window.jQuery(window).on('elementor/frontend/init', function () {
-        if (window.elementorFrontend && elementorFrontend.hooks) {
-          elementorFrontend.hooks.addAction('frontend/element_ready/html.default', boot);
+        var ef = window.elementorFrontend;
+        if (ef) {
+          if (ef.hooks) ef.hooks.addAction('frontend/element_ready/html.default', boot);
         }
       });
     }
