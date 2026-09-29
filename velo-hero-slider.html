@@ -1,0 +1,277 @@
+<!--
+  Velo Healthcare – Home hero slider
+  Paste this whole block into ONE Elementor "HTML" widget at the top of the Home page.
+  Elementor settings for the parent Container/Section:
+    - Content Width: Full Width   - Padding: 0 on all sides   - Gap: 0
+  Widget: Advanced > Margin 0 / Padding 0.
+-->
+<section class="velo-hero" aria-roledescription="carousel" aria-label="Velo Healthcare featured products" data-autoplay="5000">
+  <div class="velo-hero__slides" aria-live="off">
+    <article class="velo-hero__slide is-active" aria-roledescription="slide" aria-label="1 of 3">
+      <div class="velo-hero__media">
+        <img src="https://velo-healthcare.com/wp-content/uploads/2026/05/Artboard-1.jpg" alt="Velo Healthcare durable medical equipment" fetchpriority="high" decoding="async">
+      </div>
+      <div class="velo-hero__inner">
+        <div class="velo-hero__copy">
+          <span class="velo-hero__eyebrow">✦ Trusted. Compliant. Nationwide.</span>
+          <h1 class="velo-hero__title">Premium DME <em>Supplies</em></h1>
+          <p class="velo-hero__text">Premium durable medical equipment, insurance billing support, and nationwide drop shipping. Trusted customer care you can count on.</p>
+          <a class="velo-hero__cta" href="https://velo-healthcare.com/shop/">Visit Our Products <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </article>
+
+    <article class="velo-hero__slide" aria-roledescription="slide" aria-label="2 of 3" aria-hidden="true">
+      <div class="velo-hero__media">
+        <img src="https://velo-healthcare.com/wp-content/uploads/2026/05/Artboard-2.jpg" alt="Comfortable diabetic and orthopedic footwear" loading="lazy" decoding="async">
+      </div>
+      <div class="velo-hero__inner">
+        <div class="velo-hero__copy">
+          <span class="velo-hero__eyebrow">✦ Comfort. Support. Protection.</span>
+          <h2 class="velo-hero__title">Comfort Diabetic <em>Shoes</em></h2>
+          <p class="velo-hero__text">Explore diabetic and orthopedic shoes designed for comfort, support, and pressure relief.</p>
+          <a class="velo-hero__cta" href="https://velo-healthcare.com/shop/">Explore Diabetic Shoes <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </article>
+
+    <article class="velo-hero__slide" aria-roledescription="slide" aria-label="3 of 3" aria-hidden="true">
+      <div class="velo-hero__media">
+        <img src="https://velo-healthcare.com/wp-content/uploads/2026/05/Artboard-3.jpg" alt="Continuous glucose monitoring supplies" loading="lazy" decoding="async">
+      </div>
+      <div class="velo-hero__inner">
+        <div class="velo-hero__copy">
+          <span class="velo-hero__eyebrow">✦ Trusted. Accurate. Easy to Use.</span>
+          <h2 class="velo-hero__title">Premium CGM <em>Devices</em></h2>
+          <p class="velo-hero__text">Discover continuous glucose monitoring devices and supplies with support from our team.</p>
+          <a class="velo-hero__cta" href="https://velo-healthcare.com/shop/">Explore CGM Products <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <div class="velo-hero__bar">
+    <div class="velo-hero__controls">
+      <button class="velo-hero__arrow" type="button" data-direction="-1" aria-label="Previous slide">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="velo-hero__dots" role="group" aria-label="Choose slide">
+        <button type="button" class="is-active" data-slide="0" aria-label="Show slide 1" aria-current="true"></button>
+        <button type="button" data-slide="1" aria-label="Show slide 2"></button>
+        <button type="button" data-slide="2" aria-label="Show slide 3"></button>
+      </div>
+      <button class="velo-hero__arrow" type="button" data-direction="1" aria-label="Next slide">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+  </div>
+</section>
+
+<style>
+  .velo-hero, .velo-hero *, .velo-hero *::before, .velo-hero *::after { box-sizing: border-box; }
+  .velo-hero {
+    --vh-pink: #b62459; --vh-pink-dark: #9c1549; --vh-ink: #2f2c38; --vh-text: #56515d; --vh-bg: #f6f7fd;
+    --vh-max: 1200px; --vh-pad: 48px;
+    position: relative; width: 100%; overflow: hidden; background: var(--vh-bg); color: var(--vh-ink);
+    font-family: inherit; isolation: isolate; touch-action: pan-y;
+  }
+
+  /* All slides sit in the same grid cell, so the slider is always as tall as its tallest slide
+     (no fixed heights, no text getting cut off on small screens). */
+  .velo-hero__slides { display: grid; }
+  .velo-hero__slide {
+    grid-area: 1 / 1; position: relative; display: flex; align-items: center;
+    min-height: clamp(480px, 40vw, 600px);
+    opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility 0s linear .6s;
+  }
+  .velo-hero__slide.is-active { opacity: 1; visibility: visible; z-index: 1; transition: opacity .6s ease, visibility 0s; }
+
+  .velo-hero__media { position: absolute; inset: 0; overflow: hidden; }
+  .velo-hero__media img {
+    display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: right center;
+    transform: scale(1.04); transition: transform 6s ease-out;
+  }
+  .velo-hero__slide.is-active .velo-hero__media img { transform: scale(1); }
+  .velo-hero__media::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, rgba(246,247,253,.97) 0%, rgba(246,247,253,.9) 34%, rgba(246,247,253,0) 60%);
+  }
+
+  .velo-hero__inner { position: relative; z-index: 1; width: 100%; max-width: var(--vh-max); margin: 0 auto; padding: 64px var(--vh-pad) 110px; }
+  .velo-hero__copy { width: min(100%, 540px); }
+  .velo-hero__slide.is-active .velo-hero__copy > * { animation: velo-hero-up .7s ease both; }
+  .velo-hero__slide.is-active .velo-hero__copy > :nth-child(2) { animation-delay: .08s; }
+  .velo-hero__slide.is-active .velo-hero__copy > :nth-child(3) { animation-delay: .16s; }
+  .velo-hero__slide.is-active .velo-hero__copy > :nth-child(4) { animation-delay: .24s; }
+  @keyframes velo-hero-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+  .velo-hero__eyebrow {
+    display: inline-block; margin: 0 0 22px; padding: 8px 14px; border: 1px solid #ece5f1; border-radius: 999px;
+    background: rgba(255,255,255,.92); color: #8b4a89; font-size: 13px; font-weight: 700; letter-spacing: .02em; line-height: 1.2;
+  }
+  .velo-hero .velo-hero__title {
+    margin: 0 0 20px; color: var(--vh-ink); font-size: clamp(40px, 4.6vw, 64px); font-weight: 800;
+    line-height: 1.05; letter-spacing: -.035em; text-transform: none;
+  }
+  .velo-hero .velo-hero__title em { display: block; color: var(--vh-pink); font-style: normal; }
+  .velo-hero .velo-hero__text { max-width: 500px; margin: 0 0 30px; color: var(--vh-text); font-size: clamp(16px, 1.3vw, 18px); line-height: 1.6; }
+  .velo-hero .velo-hero__cta {
+    display: inline-flex; align-items: center; gap: 14px; padding: 15px 28px; border-radius: 999px;
+    background: var(--vh-pink); color: #fff !important; font-size: 16px; font-weight: 700; line-height: 1.2;
+    text-decoration: none !important; box-shadow: 0 10px 24px rgba(182,36,89,.22); transition: background .2s ease, transform .2s ease;
+  }
+  .velo-hero .velo-hero__cta:hover { background: var(--vh-pink-dark); transform: translateY(-2px); }
+  .velo-hero .velo-hero__cta span { transition: transform .2s ease; }
+  .velo-hero .velo-hero__cta:hover span { transform: translateX(4px); }
+
+  /* Controls line up with the text column instead of floating in the middle of the image */
+  .velo-hero__bar {
+    position: absolute; z-index: 3; left: 0; right: 0; bottom: 34px;
+    max-width: var(--vh-max); margin: 0 auto; padding: 0 var(--vh-pad); pointer-events: none;
+  }
+  .velo-hero__controls { display: inline-flex; align-items: center; gap: 16px; pointer-events: auto; }
+  .velo-hero .velo-hero__arrow {
+    display: grid; place-items: center; width: 42px; height: 42px; min-height: 0; margin: 0; padding: 0;
+    border: 1px solid #e8dfea; border-radius: 50%; background: #fff; color: #6b356a; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(47,44,56,.08); transition: background .2s ease, color .2s ease, border-color .2s ease;
+  }
+  .velo-hero .velo-hero__arrow:hover { background: var(--vh-pink); border-color: var(--vh-pink); color: #fff; }
+  .velo-hero__arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .velo-hero__dots { display: flex; align-items: center; gap: 8px; }
+  .velo-hero .velo-hero__dots button {
+    width: 10px; height: 10px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 999px;
+    background: #cfc5d8; cursor: pointer; transition: width .3s ease, background .3s ease;
+  }
+  .velo-hero .velo-hero__dots button.is-active { width: 30px; background: var(--vh-pink); }
+  .velo-hero .velo-hero__cta:focus-visible, .velo-hero button:focus-visible { outline: 3px solid #2b1679; outline-offset: 3px; }
+
+  /* Tablet */
+  @media (max-width: 1024px) {
+    .velo-hero { --vh-pad: 32px; }
+    .velo-hero__slide { min-height: 460px; }
+    .velo-hero__media img { object-position: 75% center; }
+    .velo-hero__media::after { background: linear-gradient(90deg, rgba(246,247,253,.97) 0%, rgba(246,247,253,.92) 45%, rgba(246,247,253,.15) 75%); }
+    .velo-hero__copy { width: min(100%, 460px); }
+  }
+
+  /* Mobile: image on top, text underneath – no text over the photo */
+  @media (max-width: 767px) {
+    .velo-hero { --vh-pad: 20px; }
+    .velo-hero__slide { flex-direction: column; align-items: stretch; min-height: 0; }
+    .velo-hero__media { position: relative; inset: auto; height: clamp(220px, 62vw, 340px); }
+    .velo-hero__media img { object-position: 82% center; }
+    .velo-hero__media::after { background: linear-gradient(180deg, rgba(246,247,253,0) 60%, var(--vh-bg) 100%); }
+    .velo-hero__inner { padding: 8px var(--vh-pad) 92px; text-align: center; }
+    .velo-hero__copy { width: 100%; margin: 0 auto; }
+    .velo-hero__eyebrow { margin-bottom: 14px; font-size: 12px; }
+    .velo-hero .velo-hero__title { margin-bottom: 14px; font-size: clamp(32px, 9vw, 42px); }
+    .velo-hero .velo-hero__text { margin: 0 auto 22px; font-size: 15px; line-height: 1.55; }
+    .velo-hero .velo-hero__cta { padding: 13px 22px; font-size: 15px; }
+    .velo-hero__bar { bottom: 26px; text-align: center; }
+    .velo-hero .velo-hero__arrow { width: 38px; height: 38px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .velo-hero__slide, .velo-hero__slide.is-active, .velo-hero__media img, .velo-hero .velo-hero__cta { transition: none; }
+    .velo-hero__slide.is-active .velo-hero__copy > * { animation: none; }
+  }
+</style>
+
+<script>
+  (function () {
+    function initVeloHero(root) {
+      if (root.dataset.veloReady) return;
+      root.dataset.veloReady = '1';
+
+      var slides = Array.prototype.slice.call(root.querySelectorAll('.velo-hero__slide'));
+      var dots = Array.prototype.slice.call(root.querySelectorAll('.velo-hero__dots button'));
+      if (slides.length < 2) return;
+
+      var delay = parseInt(root.dataset.autoplay, 10) || 5000;
+      var current = 0;
+      var timer = null;
+      var hovering = false;
+      var focusedByKeyboard = false;
+
+      function show(next) {
+        current = (next + slides.length) % slides.length;
+        slides.forEach(function (slide, i) {
+          var active = i === current;
+          slide.classList.toggle('is-active', active);
+          if (active) slide.removeAttribute('aria-hidden'); else slide.setAttribute('aria-hidden', 'true');
+          slide.inert = !active;
+          if (active) { // load lazy images of the upcoming slide early
+            var nextImg = slides[(i + 1) % slides.length].querySelector('img');
+            if (nextImg) nextImg.loading = 'eager';
+          }
+          if (dots[i]) {
+            dots[i].classList.toggle('is-active', active);
+            if (active) dots[i].setAttribute('aria-current', 'true'); else dots[i].removeAttribute('aria-current');
+          }
+        });
+      }
+
+      function stop() { clearTimeout(timer); timer = null; }
+      function play() {
+        stop();
+        if (hovering || focusedByKeyboard || document.hidden) return;
+        timer = setTimeout(function () { show(current + 1); play(); }, delay);
+      }
+      function go(index) { show(index); play(); }
+
+      root.querySelectorAll('[data-direction]').forEach(function (btn) {
+        btn.addEventListener('click', function () { go(current + Number(btn.dataset.direction)); });
+      });
+      dots.forEach(function (dot, i) { dot.addEventListener('click', function () { go(i); }); });
+
+      // Pause on real mouse hover only (touch "hover" never ends on phones and would freeze the slider)
+      root.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { hovering = true; stop(); } });
+      root.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') { hovering = false; play(); } });
+
+      // Pause while a keyboard user is inside the slider
+      root.addEventListener('focusin', function (e) {
+        var kb = true;
+        try { kb = e.target.matches(':focus-visible'); } catch (err) {}
+        if (kb) { focusedByKeyboard = true; stop(); }
+      });
+      root.addEventListener('focusout', function (e) {
+        if (!root.contains(e.relatedTarget)) { focusedByKeyboard = false; play(); }
+      });
+      root.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight') { e.preventDefault(); go(current + 1); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); go(current - 1); }
+      });
+
+      // Swipe on touch screens
+      var startX = null, startY = null;
+      root.addEventListener('touchstart', function (e) { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }, { passive: true });
+      root.addEventListener('touchend', function (e) {
+        if (startX === null) return;
+        var dx = e.changedTouches[0].clientX - startX;
+        var dy = e.changedTouches[0].clientY - startY;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) go(current + (dx < 0 ? 1 : -1));
+        startX = startY = null;
+      }, { passive: true });
+
+      document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else play(); });
+
+      show(0);
+      play();
+    }
+
+    function boot() {
+      document.querySelectorAll('.velo-hero').forEach(initVeloHero);
+    }
+
+    // Works with normal load, deferred/optimised JS (WP Rocket, LiteSpeed…) and the Elementor editor
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+    window.addEventListener('load', boot);
+    if (window.jQuery) {
+      window.jQuery(window).on('elementor/frontend/init', function () {
+        if (window.elementorFrontend && elementorFrontend.hooks) {
+          elementorFrontend.hooks.addAction('frontend/element_ready/html.default', boot);
+        }
+      });
+    }
+  })();
+</script>
