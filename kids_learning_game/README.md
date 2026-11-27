@@ -34,7 +34,14 @@ kids_learning_game/
 | audioplayers | Plays `assets/sounds/*.mp3` (optional) |
 | gal | Saves paintings to the gallery |
 
-## Games
+## Games (16 + Learning Path)
+
+New in v2: ABC Trace, abc Trace, 123 Trace, Line Trace, Balloon Pop, Phonics,
+Dino Eggs, Missing, Match Up, Baby Phone, Test, and a Learning Path that
+unlocks 32 steps one by one (a step is done after 3 correct answers).
+New look: deep-blue playroom home screen, mascot on a glowing stage,
+tabbed game cards, rounded Fredoka font (SIL Open Font License).
+
 
 1. **Adding** – emoji objects (2 🍎 + 3 🍎), tap objects to count them aloud, pick one of 3 bubbles. Sums ≤5 / ≤10 / ≤20 (level 3 shows numbers too).
 2. **Groups (multiplication)** – baskets of equal groups. Tables 1–2 / 1–3 / 1–5. After answering it shows `3 + 3 = 6` then `2 × 3 = 6` and says it aloud.

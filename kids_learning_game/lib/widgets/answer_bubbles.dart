@@ -60,8 +60,10 @@ class _AnswerBubblesState extends State<AnswerBubbles> {
         ),
       ));
     }
-    return widget.vertical
-        ? Column(mainAxisAlignment: MainAxisAlignment.center, children: children)
-        : Row(mainAxisAlignment: MainAxisAlignment.center, children: children);
+    return FittedBox(
+      child: widget.vertical
+          ? Column(mainAxisSize: MainAxisSize.min, children: children)
+          : Row(mainAxisSize: MainAxisSize.min, children: children),
+    );
   }
 }

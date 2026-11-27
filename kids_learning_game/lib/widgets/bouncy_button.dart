@@ -80,3 +80,41 @@ class _BouncyButtonState extends State<BouncyButton>
     );
   }
 }
+
+/// Squish-on-press wrapper without any decoration (used for game cards).
+class Pressable extends StatefulWidget {
+  const Pressable({super.key, required this.child, this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 110));
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => _c.forward(),
+      onTapCancel: () => _c.reverse(),
+      onTapUp: (_) {
+        _c.reverse();
+        widget.onTap?.call();
+      },
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, child) => Transform.scale(scale: 1 - 0.05 * _c.value, child: child),
+        child: widget.child,
+      ),
+    );
+  }
+}

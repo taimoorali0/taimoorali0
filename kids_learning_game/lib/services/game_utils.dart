@@ -19,3 +19,30 @@ List<int> makeOptions(int correct) {
 const List<String> countingObjects = [
   '🍎', '🎈', '⭐', '🐟', '🌸', '🍌', '🚗', '🐤', '🍓', '⚽',
 ];
+
+/// Letter -> example word + picture, used by Phonics, Match, Tracing, Test.
+const Map<String, (String, String)> letterWords = {
+  'A': ('apple', '🍎'), 'B': ('ball', '⚽'), 'C': ('cat', '🐱'),
+  'D': ('dog', '🐶'), 'E': ('egg', '🥚'), 'F': ('fish', '🐟'),
+  'G': ('grapes', '🍇'), 'H': ('hat', '🎩'), 'I': ('ice cream', '🍦'),
+  'J': ('juice', '🧃'), 'K': ('kite', '🪁'), 'L': ('lion', '🦁'),
+  'M': ('moon', '🌙'), 'N': ('nose', '👃'), 'O': ('orange', '🍊'),
+  'P': ('pig', '🐷'), 'Q': ('queen', '👸'), 'R': ('rainbow', '🌈'),
+  'S': ('sun', '☀️'), 'T': ('tree', '🌳'), 'U': ('umbrella', '☂️'),
+  'V': ('van', '🚐'), 'W': ('watch', '⌚'), 'X': ('xylophone', '🎹'),
+  'Y': ('yo-yo', '🪀'), 'Z': ('zebra', '🦓'),
+};
+
+const String upperAZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const String lowerAZ = 'abcdefghijklmnopqrstuvwxyz';
+
+/// [n] unique random items from [pool] that always include [must].
+List<String> pickWithAnswer(List<String> pool, String must, int n) {
+  final set = <String>{must};
+  final p = List.of(pool)..shuffle(rnd);
+  for (final x in p) {
+    if (set.length >= n) break;
+    set.add(x);
+  }
+  return set.toList()..shuffle(rnd);
+}

@@ -30,3 +30,7 @@ flutter:
   assets:
     - assets/images/
     - assets/sounds/
+  fonts:
+    - family: Fredoka
+      fonts:
+        - asset: assets/fonts/Fredoka.ttf

@@ -66,6 +66,12 @@ class AppState extends ChangeNotifier {
     return newlyUnlocked;
   }
 
+  int getInt(String key, [int def = 0]) => _p.getInt(key) ?? def;
+  Future<void> setInt(String key, int v) async {
+    await _p.setInt(key, v);
+    notifyListeners();
+  }
+
   Future<void> resetProgress() async {
     for (final k in _p.getKeys().toList()) {
       if (k != 'lang' && k != 'sound' && k != 'voice') await _p.remove(k);

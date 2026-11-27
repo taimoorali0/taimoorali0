@@ -6,7 +6,7 @@ import '../services/tts_service.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/bouncy_button.dart';
 import '../widgets/game_scaffold.dart';
-import 'home_screen.dart';
+import 'game_registry.dart';
 
 class LevelSelectScreen extends StatelessWidget {
   const LevelSelectScreen({super.key, required this.game});
@@ -27,7 +27,7 @@ class LevelSelectScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GameScaffold(
-      emoji: game.emoji,
+      emoji: '⭐',
       title: tr(game.id),
       color: game.color,
       onRepeat: () => TtsService.I.speak(tr('chooseLevel')),

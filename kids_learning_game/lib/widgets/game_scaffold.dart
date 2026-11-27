@@ -25,8 +25,15 @@ class GameScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Color.lerp(AppColors.bg, color, 0.15),
-      body: SafeArea(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color.lerp(Colors.white, color, 0.28)!, Color.lerp(Colors.white, color, 0.06)!],
+          ),
+        ),
+        child: SafeArea(
         child: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -65,6 +72,7 @@ class GameScaffold extends StatelessWidget {
           ),
           Expanded(child: body),
         ]),
+      ),
       ),
     );
   }
