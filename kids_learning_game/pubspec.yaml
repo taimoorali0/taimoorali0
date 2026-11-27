@@ -1,0 +1,32 @@
+name: kids_learning_game
+description: Offline learning games for 5-year-olds (English + Urdu).
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Text-to-speech using the phone's built-in (offline) TTS engine.
+  flutter_tts: ^4.2.0
+  # Local storage for stars, levels and settings.
+  shared_preferences: ^2.3.2
+  # Confetti burst on correct answers.
+  confetti: ^0.8.0
+  # Plays local sound files (cheer / pop). Falls back silently if missing.
+  audioplayers: ^6.1.0
+  # Saves paintings to the phone gallery.
+  gal: ^2.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/sounds/
