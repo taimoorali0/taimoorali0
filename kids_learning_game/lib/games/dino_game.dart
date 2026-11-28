@@ -7,6 +7,7 @@ import '../services/sound_service.dart';
 import '../services/strings.dart';
 import '../services/tts_service.dart';
 import '../widgets/app_theme.dart';
+import '../widgets/bouncy_button.dart';
 import '../widgets/celebration_layer.dart';
 import '../widgets/game_scaffold.dart';
 
@@ -15,6 +16,9 @@ import '../widgets/game_scaffold.dart';
 class DinoGame extends StatefulWidget {
   const DinoGame({super.key, required this.level});
   final int level;
+
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
 
   @override
   State<DinoGame> createState() => _DinoGameState();
@@ -38,7 +42,7 @@ class _DinoGameState extends State<DinoGame> {
   }
 
   void _round() {
-    final (lo, hi, n) = [(1, 5, 6), (3, 10, 10), (6, 15, 15)][widget.level - 1];
+    final (lo, hi, n) = [(1, 5, 6), (3, 10, 10), (6, 15, 15)][widget.t - 1];
     eggs = n;
     target = lo + rnd.nextInt(hi - lo + 1);
     hatched = List.filled(eggs, false);
@@ -52,19 +56,26 @@ class _DinoGameState extends State<DinoGame> {
 
   void _speak() => TtsService.I.speak(tr('dinoQ', {'n': target}));
 
-  Future<void> _tap(int i) async {
-    if (busy || hatched[i]) return;
+  /// Tap an egg to hatch it; tap a baby to put it back.
+  void _tap(int i) {
+    if (busy) return;
     SoundService.I.pop();
-    setState(() => hatched[i] = true);
+    setState(() => hatched[i] = !hatched[i]);
     TtsService.I.speak('$count');
-    if (count == target) {
-      busy = true;
-      await Future.delayed(const Duration(milliseconds: 500));
-      if (!mounted) return;
-      await rewardCorrect(context, _layer, 'dino', widget.level);
-      await Future.delayed(const Duration(milliseconds: 1800));
-      if (mounted) _round();
+  }
+
+  /// Rule: hatch EXACTLY the asked number, then press the check button.
+  Future<void> _check() async {
+    if (busy) return;
+    if (count != target) {
+      gentleTryAgain(_layer);
+      setState(() => hatched = List.filled(eggs, false));
+      return;
     }
+    busy = true;
+    if (!await rewardCorrect(context, _layer)) return;
+    await Future.delayed(const Duration(milliseconds: 1800));
+    if (mounted) _round();
   }
 
   @override
@@ -76,8 +87,11 @@ class _DinoGameState extends State<DinoGame> {
       onRepeat: _speak,
       body: CelebrationLayer(
         key: _layer,
+        game: 'dino',
+        level: widget.level,
         child: Column(children: [
-          Container(
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Flexible(child: Container(
             margin: const EdgeInsets.all(8),
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
             decoration: BoxDecoration(
@@ -88,10 +102,17 @@ class _DinoGameState extends State<DinoGame> {
             child: FittedBox(
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 const Text('🥚 → 🦖  ', style: TextStyle(fontSize: 32)),
-                Text('$count / $target', style: kidText(44, color: AppColors.green)),
+                Text('$target', style: kidText(54, color: AppColors.green)),
+                Text('   ($count)', style: kidText(28, color: Colors.grey)),
               ]),
             ),
+          )),
+          BouncyButton(
+            color: AppColors.green,
+            onTap: _check,
+            child: const Icon(Icons.check_rounded, size: 52, color: Colors.white),
           ),
+          ]),
           Expanded(
             child: LayoutBuilder(builder: (context, c) {
               const gap = 12.0;

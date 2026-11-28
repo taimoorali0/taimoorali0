@@ -17,6 +17,9 @@ class PopGame extends StatefulWidget {
   const PopGame({super.key, required this.level});
   final int level;
 
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
+
   @override
   State<PopGame> createState() => _PopGameState();
 }
@@ -42,12 +45,12 @@ class _PopGameState extends State<PopGame> with SingleTickerProviderStateMixin {
   late String target;
   double _lastHint = -10;
 
-  String get pool => switch (widget.level) {
+  String get pool => switch (widget.t) {
         1 => 'ABCDEFGH',
         2 => upperAZ,
         _ => lowerAZ,
       };
-  double get speed => const [0.11, 0.14, 0.18][widget.level - 1];
+  double get speed => const [0.11, 0.14, 0.18][widget.t - 1];
 
   @override
   void initState() {
@@ -90,6 +93,13 @@ class _PopGameState extends State<PopGame> with SingleTickerProviderStateMixin {
       if (b.poppedAt == null) b.y -= b.speed * dt;
       if (b.wobble > 0) b.wobble = max(0, b.wobble - dt * 2);
     }
+    // Letting the right balloon fly away costs a heart.
+    for (final b in balloons) {
+      if (b.y < -0.3 && b.poppedAt == null && b.letter == target && _time - _lastHint > 2) {
+        _lastHint = _time;
+        gentleTryAgain(_layer);
+      }
+    }
     balloons.removeWhere((b) => b.y < -0.3 || (b.poppedAt != null && _time - b.poppedAt! > 0.5));
     setState(() {});
   }
@@ -99,16 +109,14 @@ class _PopGameState extends State<PopGame> with SingleTickerProviderStateMixin {
     if (b.letter == target) {
       b.poppedAt = _time;
       SoundService.I.pop();
-      await rewardCorrect(context, _layer, 'pop', widget.level, speakPraise: false);
+      if (!await rewardCorrect(context, _layer, speakPraise: false)) return;
       TtsService.I.speak(praise());
       await Future.delayed(const Duration(milliseconds: 1300));
       if (mounted) _newTarget();
     } else {
       b.wobble = 1;
-      if (_time - _lastHint > 3) {
-        _lastHint = _time;
-        TtsService.I.speak(tr('popQ', {'x': target}));
-      }
+      b.poppedAt = _time; // wrong balloon floats away as a puff
+      gentleTryAgain(_layer);
     }
   }
 
@@ -121,6 +129,8 @@ class _PopGameState extends State<PopGame> with SingleTickerProviderStateMixin {
       onRepeat: () => TtsService.I.speak(tr('popQ', {'x': target})),
       body: CelebrationLayer(
         key: _layer,
+        game: 'pop',
+        level: widget.level,
         child: Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(

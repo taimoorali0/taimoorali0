@@ -14,6 +14,9 @@ class MissingGame extends StatefulWidget {
   const MissingGame({super.key, required this.level});
   final int level;
 
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
+
   @override
   State<MissingGame> createState() => _MissingGameState();
 }
@@ -26,7 +29,7 @@ class _MissingGameState extends State<MissingGame> {
   late List<String> choices;
   bool busy = false;
 
-  List<String> get pool => switch (widget.level) {
+  List<String> get pool => switch (widget.t) {
         1 => upperAZ.split(''),
         2 => [for (var i = 1; i <= 20; i++) '$i'],
         _ => lowerAZ.split(''),
@@ -47,11 +50,11 @@ class _MissingGameState extends State<MissingGame> {
 
   void _round() {
     final p = pool;
-    final len = widget.level == 1 ? 4 : 5;
+    final len = widget.t == 1 ? 4 : 5;
     final start = rnd.nextInt(p.length - len + 1);
     seq = p.sublist(start, start + len);
     final idx = List.generate(len, (i) => i)..shuffle(rnd);
-    gaps = idx.take(widget.level == 3 ? 2 : 1).toList()..sort();
+    gaps = idx.take(widget.t == 3 ? 2 : 1).toList()..sort();
     filled.clear();
     busy = false;
     _choices();
@@ -72,7 +75,7 @@ class _MissingGameState extends State<MissingGame> {
       return;
     }
     busy = true;
-    await rewardCorrect(context, _layer, 'missing', widget.level);
+    if (!await rewardCorrect(context, _layer)) return;
     await Future.delayed(const Duration(milliseconds: 1600));
     if (mounted) _round();
   }
@@ -110,6 +113,8 @@ class _MissingGameState extends State<MissingGame> {
       onRepeat: () => TtsService.I.speak(tr('missingQ')),
       body: CelebrationLayer(
         key: _layer,
+        game: 'missing',
+        level: widget.level,
         child: Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
           Padding(padding: const EdgeInsets.all(12), child: row),
           ChoiceBubbles(
@@ -118,7 +123,7 @@ class _MissingGameState extends State<MissingGame> {
             correct: gap == null ? '' : seq[gap!],
             enabled: !busy,
             onCorrect: _right,
-            onWrong: gentleTryAgain,
+            onWrong: () => gentleTryAgain(_layer),
           ),
         ]),
       ),

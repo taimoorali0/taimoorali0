@@ -7,7 +7,6 @@ import '../services/sound_service.dart';
 import '../services/strings.dart';
 import '../services/tts_service.dart';
 import '../widgets/app_theme.dart';
-import '../widgets/bouncy_button.dart';
 import '../widgets/celebration_layer.dart';
 import '../widgets/game_scaffold.dart';
 
@@ -16,6 +15,9 @@ import '../widgets/game_scaffold.dart';
 class MemoryGame extends StatefulWidget {
   const MemoryGame({super.key, required this.level});
   final int level;
+
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
 
   @override
   State<MemoryGame> createState() => _MemoryGameState();
@@ -37,12 +39,12 @@ class _MemoryGameState extends State<MemoryGame> {
     '🚗': ['🚗', '🚌', '🚓', '🚑', '🚒', '🚜', '✈️', '🚀', '🚲', '🚂'],
   };
 
-  String theme = '🐶';
+  String get theme => themes.keys.elementAt(widget.level % 3);
   List<_CardData> cards = [];
   int? first;
   bool busy = false;
 
-  int get pairs => const [4, 6, 8][widget.level - 1];
+  int get pairs => const [4, 6, 8][widget.t - 1];
 
   @override
   void initState() {
@@ -76,7 +78,7 @@ class _MemoryGameState extends State<MemoryGame> {
         a.matched = true;
         c.matched = true;
       });
-      await rewardCorrect(context, _layer, 'memory', widget.level);
+      if (!await rewardCorrect(context, _layer)) return;
       if (cards.every((x) => x.matched)) {
         await Future.delayed(const Duration(milliseconds: 1200));
         TtsService.I.speak(tr('allMatched'));
@@ -86,6 +88,7 @@ class _MemoryGameState extends State<MemoryGame> {
       }
     } else {
       busy = true;
+      gentleTryAgain(_layer);
       await Future.delayed(const Duration(milliseconds: 900));
       if (!mounted) return;
       setState(() {
@@ -104,24 +107,11 @@ class _MemoryGameState extends State<MemoryGame> {
       onRepeat: () => TtsService.I.speak(tr('memoryQ')),
       body: CelebrationLayer(
         key: _layer,
+        game: 'memory',
+        level: widget.level,
+        goal: const [4, 6, 8][widget.t - 1],
+        hearts: const [4, 6, 8][widget.t - 1] + 2,
         child: Column(children: [
-          // Theme picker: animals / fruits / vehicles
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (final t in themes.keys)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: BouncyButton(
-                  minSize: 72,
-                  padding: const EdgeInsets.all(6),
-                  color: t == theme ? AppColors.yellow : Colors.white,
-                  onTap: () {
-                    theme = t;
-                    _deal();
-                  },
-                  child: Text(t, style: const TextStyle(fontSize: 40)),
-                ),
-              ),
-          ]),
           Expanded(
             child: LayoutBuilder(builder: (context, c) {
               const gap = 10.0;

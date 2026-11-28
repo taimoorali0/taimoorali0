@@ -16,6 +16,9 @@ class MultiplicationGame extends StatefulWidget {
   const MultiplicationGame({super.key, required this.level});
   final int level;
 
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
+
   @override
   State<MultiplicationGame> createState() => _MultiplicationGameState();
 }
@@ -29,7 +32,7 @@ class _MultiplicationGameState extends State<MultiplicationGame> {
   Map<int, int> tapOrder = {};
   bool solved = false;
 
-  int get maxTable => const [2, 3, 5][widget.level - 1];
+  int get maxTable => const [2, 3, 5][widget.t - 1];
   int get total => groups * each;
 
   @override
@@ -40,7 +43,7 @@ class _MultiplicationGameState extends State<MultiplicationGame> {
 
   void _newQuestion() {
     final table = 1 + rnd.nextInt(maxTable);
-    final other = 1 + rnd.nextInt(widget.level == 1 ? 4 : 5);
+    final other = 1 + rnd.nextInt(widget.t == 1 ? 4 : 5);
     if (rnd.nextBool()) {
       groups = table;
       each = other;
@@ -67,7 +70,7 @@ class _MultiplicationGameState extends State<MultiplicationGame> {
 
   Future<void> _correct() async {
     setState(() => solved = true);
-    await rewardCorrect(context, _layer, 'multiplication', widget.level, speakPraise: false);
+    if (!await rewardCorrect(context, _layer, speakPraise: false)) return;
     TtsService.I.speakAll([
       (praise(), null),
       (tr('mulSay', {'g': groups, 'n': each, 't': total}), null),
@@ -124,11 +127,13 @@ class _MultiplicationGameState extends State<MultiplicationGame> {
       onRepeat: _speak,
       body: CelebrationLayer(
         key: _layer,
+        game: 'multiplication',
+        level: widget.level,
         child: LayoutBuilder(builder: (context, c) {
           final landscape = c.maxWidth > c.maxHeight;
           final picture = Padding(
             padding: const EdgeInsets.all(12),
-            child: _baskets(widget.level == 3 ? 40 : 50),
+            child: _baskets(widget.t == 3 ? 40 : 50),
           );
           final bottom = solved
               ? _reveal()
@@ -138,7 +143,7 @@ class _MultiplicationGameState extends State<MultiplicationGame> {
                   correct: total,
                   vertical: landscape,
                   onCorrect: _correct,
-                  onWrong: gentleTryAgain,
+                  onWrong: () => gentleTryAgain(_layer),
                 );
           final counter = Text(
               tapOrder.isEmpty ? '👆' : '👆 ${tapOrder.length}', style: kidText(34));

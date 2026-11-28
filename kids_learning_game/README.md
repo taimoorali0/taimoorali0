@@ -34,7 +34,17 @@ kids_learning_game/
 | audioplayers | Plays `assets/sounds/*.mp3` (optional) |
 | gal | Saves paintings to the gallery |
 
-## Games (16 + Learning Path)
+## v3 highlights
+
+- **Players (offline accounts):** each child gets a profile with name, animal avatar and age (1-7). Stars and levels are saved separately for each child. Parents add, edit or delete players in Settings.
+- **Age-based home:** only games that fit the child's age are shown (🎂 button switches to all games).
+- **Win / lose rules:** every level has hearts ❤️ (3, or 5 for ages 1-3) and a goal bar. A wrong answer costs a heart, and losing all hearts means "Try again". Winning earns 1-3 stars and unlocks the next level.
+- **9 levels per game** on a level map, in 3 difficulty tiers.
+- **New toddler game:** Colors & Shapes (ages 1-4).
+- **Bright look:** sky, sun, drifting clouds and hills, with bobbing game cards.
+- **QA:** `flutter test` runs 44 checks covering every screen in portrait and landscape, the win/lose rules, per-child progress and age coverage.
+
+## Games (17 + Learning Path)
 
 New in v2: ABC Trace, abc Trace, 123 Trace, Line Trace, Balloon Pop, Phonics,
 Dino Eggs, Missing, Match Up, Baby Phone, Test, and a Learning Path that

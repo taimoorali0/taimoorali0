@@ -6,7 +6,9 @@ import '../services/strings.dart';
 import '../services/tts_service.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/mascot.dart';
+import '../services/storage_service.dart';
 import 'home_screen.dart';
+import 'profile_screens.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -25,11 +27,17 @@ class _SplashScreenState extends State<SplashScreen> {
     _timer = Timer(const Duration(milliseconds: 2600), _go);
   }
 
+  bool _left = false;
+
   void _go() {
-    if (!mounted) return;
+    if (!mounted || _left) return; // tap + timer must not navigate twice
+    _left = true;
+    _timer?.cancel();
     Navigator.of(context).pushReplacement(PageRouteBuilder(
       transitionDuration: const Duration(milliseconds: 500),
-      pageBuilder: (_, __, ___) => const HomeScreen(),
+      pageBuilder: (_, __, ___) => AppState.I.profiles.isEmpty
+          ? const ProfileEditScreen(first: true)
+          : (AppState.I.profiles.length > 1 ? const ProfileSelectScreen() : const HomeScreen()),
       transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
     ));
   }

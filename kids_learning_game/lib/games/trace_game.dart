@@ -18,6 +18,9 @@ class TraceGame extends StatefulWidget {
   final TraceMode mode;
   final int level;
 
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
+
   String get id => switch (mode) {
         TraceMode.upper => 'traceUpper',
         TraceMode.lower => 'traceLower',
@@ -39,12 +42,12 @@ class _TraceGameState extends State<TraceGame> {
   List<String> _items() {
     if (widget.mode == TraceMode.numbers) {
       final ranges = [(1, 5), (6, 10), (11, 20)];
-      final (a, b) = ranges[widget.level - 1];
+      final (a, b) = ranges[widget.t - 1];
       return [for (var i = a; i <= b; i++) '$i'];
     }
     final src = widget.mode == TraceMode.upper ? upperAZ : lowerAZ;
     final parts = [src.substring(0, 9), src.substring(9, 18), src.substring(18)];
-    return parts[widget.level - 1].split('');
+    return parts[widget.t - 1].split('');
   }
 
   String get current => items[index];
@@ -77,7 +80,7 @@ class _TraceGameState extends State<TraceGame> {
   Future<void> _done() async {
     if (busy) return;
     busy = true;
-    await rewardCorrect(context, _layer, widget.id, widget.level);
+    if (!await rewardCorrect(context, _layer)) return;
     await Future.delayed(const Duration(milliseconds: 1500));
     if (mounted) _go(1);
   }
@@ -125,7 +128,7 @@ class _TraceGameState extends State<TraceGame> {
     final board = Padding(
       padding: const EdgeInsets.all(12),
       child: Center(
-        child: TraceBoard(key: _board, shape: shape, ink: color, onDone: _done),
+        child: TraceBoard(key: _board, shape: shape, ink: color, onDone: _done, onMiss: () => gentleTryAgain(_layer)),
       ),
     );
     return GameScaffold(
@@ -135,6 +138,8 @@ class _TraceGameState extends State<TraceGame> {
       onRepeat: _speak,
       body: CelebrationLayer(
         key: _layer,
+        game: widget.id,
+        level: widget.level,
         child: LayoutBuilder(builder: (context, c) {
           final landscape = c.maxWidth > c.maxHeight;
           return landscape

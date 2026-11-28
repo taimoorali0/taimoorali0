@@ -14,6 +14,9 @@ class AdditionGame extends StatefulWidget {
   const AdditionGame({super.key, required this.level});
   final int level;
 
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
+
   @override
   State<AdditionGame> createState() => _AdditionGameState();
 }
@@ -26,7 +29,7 @@ class _AdditionGameState extends State<AdditionGame> {
   Map<int, int> tapOrder = {};
   bool busy = false;
 
-  int get maxSum => const [5, 10, 20][widget.level - 1];
+  int get maxSum => const [5, 10, 20][widget.t - 1];
   int get sum => a + b;
 
   @override
@@ -36,7 +39,7 @@ class _AdditionGameState extends State<AdditionGame> {
   }
 
   void _newQuestion() {
-    final minSum = widget.level == 3 ? 8 : 2;
+    final minSum = widget.t == 3 ? 8 : 2;
     final s = minSum + rnd.nextInt(maxSum - minSum + 1);
     a = 1 + rnd.nextInt(s - 1);
     b = s - a;
@@ -58,21 +61,23 @@ class _AdditionGameState extends State<AdditionGame> {
 
   Future<void> _correct() async {
     setState(() => busy = true);
-    await rewardCorrect(context, _layer, 'addition', widget.level);
+    if (!await rewardCorrect(context, _layer)) return;
     await Future.delayed(const Duration(milliseconds: 1600));
     if (mounted) _newQuestion();
   }
 
   @override
   Widget build(BuildContext context) {
-    final showNumbers = widget.level == 3;
-    final itemSize = widget.level == 1 ? 56.0 : (widget.level == 2 ? 46.0 : 38.0);
+    final showNumbers = widget.t == 3;
+    final itemSize = widget.t == 1 ? 56.0 : (widget.t == 2 ? 46.0 : 38.0);
     return GameScaffold(
       emoji: '🍎➕',
       color: AppColors.red,
       onRepeat: _speak,
       body: CelebrationLayer(
         key: _layer,
+        game: 'addition',
+        level: widget.level,
         child: LayoutBuilder(builder: (context, c) {
           final landscape = c.maxWidth > c.maxHeight;
           final question = Padding(
@@ -113,7 +118,7 @@ class _AdditionGameState extends State<AdditionGame> {
             enabled: !busy,
             vertical: landscape,
             onCorrect: _correct,
-            onWrong: gentleTryAgain,
+            onWrong: () => gentleTryAgain(_layer),
           );
           return landscape
               ? Row(children: [

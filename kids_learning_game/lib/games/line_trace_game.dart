@@ -16,6 +16,9 @@ class LineTraceGame extends StatefulWidget {
   const LineTraceGame({super.key, required this.level});
   final int level;
 
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
+
   @override
   State<LineTraceGame> createState() => _LineTraceGameState();
 }
@@ -95,7 +98,7 @@ List<Path> _paths(int level) {
 class _LineTraceGameState extends State<LineTraceGame> {
   final _layer = GlobalKey<CelebrationLayerState>();
   final _board = GlobalKey<TraceBoardState>();
-  late final List<Path> paths = _paths(widget.level);
+  late final List<Path> paths = _paths(widget.t);
   int index = 0;
   late TraceShape shape = PathShape(paths[0]);
   bool busy = false;
@@ -119,7 +122,7 @@ class _LineTraceGameState extends State<LineTraceGame> {
   Future<void> _done() async {
     if (busy) return;
     busy = true;
-    await rewardCorrect(context, _layer, 'lines', widget.level);
+    if (!await rewardCorrect(context, _layer)) return;
     await Future.delayed(const Duration(milliseconds: 1400));
     if (mounted) _next();
   }
@@ -141,7 +144,7 @@ class _LineTraceGameState extends State<LineTraceGame> {
     ];
     final board = Padding(
       padding: const EdgeInsets.all(12),
-      child: Center(child: TraceBoard(key: _board, shape: shape, ink: AppColors.teal, onDone: _done)),
+      child: Center(child: TraceBoard(key: _board, shape: shape, ink: AppColors.teal, onDone: _done, onMiss: () => gentleTryAgain(_layer))),
     );
     return GameScaffold(
       emoji: '🐞',
@@ -150,6 +153,8 @@ class _LineTraceGameState extends State<LineTraceGame> {
       onRepeat: _speak,
       body: CelebrationLayer(
         key: _layer,
+        game: 'lines',
+        level: widget.level,
         child: LayoutBuilder(builder: (context, c) {
           final landscape = c.maxWidth > c.maxHeight;
           return landscape

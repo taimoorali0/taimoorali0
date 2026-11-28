@@ -16,6 +16,9 @@ class WordGame extends StatefulWidget {
   const WordGame({super.key, required this.level});
   final int level;
 
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
+
   @override
   State<WordGame> createState() => _WordGameState();
 }
@@ -46,13 +49,13 @@ class _WordGameState extends State<WordGame> {
   }
 
   void _newWord() {
-    final list = widget.level == 1 ? threeLetterWords : fourLetterWords;
+    final list = widget.t == 1 ? threeLetterWords : fourLetterWords;
     do {
       item = list[rnd.nextInt(list.length)];
     } while (item == _last);
     _last = item;
     final idx = List.generate(item.word.length, (i) => i)..shuffle(rnd);
-    missing = (idx.take(widget.level == 3 ? 2 : 1).toList())..sort();
+    missing = (idx.take(widget.t == 3 ? 2 : 1).toList())..sort();
     filled.clear();
     _shake.clear();
     busy = false;
@@ -82,7 +85,7 @@ class _WordGameState extends State<WordGame> {
     if (i == null || busy) return;
     if (letter != item.word[i]) {
       setState(() => _shake[letter] = (_shake[letter] ?? 0) + 1);
-      gentleTryAgain();
+      gentleTryAgain(_layer);
       return;
     }
     setState(() => filled[i] = letter);
@@ -99,7 +102,7 @@ class _WordGameState extends State<WordGame> {
       (item.word.toLowerCase(), 'en'),
       (praise(), null),
     ]);
-    await rewardCorrect(context, _layer, 'words', widget.level, speakPraise: false);
+    if (!await rewardCorrect(context, _layer, speakPraise: false)) return;
     await Future.delayed(const Duration(milliseconds: 2600));
     if (mounted) _newWord();
   }
@@ -182,6 +185,8 @@ class _WordGameState extends State<WordGame> {
       onRepeat: _speakIntro,
       body: CelebrationLayer(
         key: _layer,
+        game: 'words',
+        level: widget.level,
         child: LayoutBuilder(builder: (context, c) {
           final landscape = c.maxWidth > c.maxHeight;
           final picture = GestureDetector(

@@ -13,6 +13,9 @@ class QuizGame extends StatefulWidget {
   const QuizGame({super.key, required this.level});
   final int level;
 
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
+
   @override
   State<QuizGame> createState() => _QuizGameState();
 }
@@ -35,11 +38,11 @@ class _QuizGameState extends State<QuizGame> {
 
   void _next() {
     kind = _Kind.values[rnd.nextInt(3)];
-    final maxN = const [5, 10, 20][widget.level - 1];
-    final nOpts = widget.level == 1 ? 3 : 4;
+    final maxN = const [5, 10, 20][widget.t - 1];
+    final nOpts = widget.t == 1 ? 3 : 4;
     switch (kind) {
       case _Kind.letter:
-        final pool = (widget.level == 3 ? lowerAZ : upperAZ).split('');
+        final pool = (widget.t == 3 ? lowerAZ : upperAZ).split('');
         answer = pool[rnd.nextInt(pool.length)];
         options = pickWithAnswer(pool, answer, nOpts);
       case _Kind.number:
@@ -47,7 +50,7 @@ class _QuizGameState extends State<QuizGame> {
         answer = pool[rnd.nextInt(pool.length)];
         options = pickWithAnswer(pool, answer, nOpts);
       case _Kind.count:
-        final n = 1 + rnd.nextInt(widget.level == 3 ? 12 : maxN);
+        final n = 1 + rnd.nextInt(widget.t == 3 ? 12 : maxN);
         answer = '$n';
         picture = countingObjects[rnd.nextInt(countingObjects.length)] * n;
         options = [for (final o in makeOptions(n)) '$o'];
@@ -67,7 +70,7 @@ class _QuizGameState extends State<QuizGame> {
 
   Future<void> _right(String _) async {
     busy = true;
-    await rewardCorrect(context, _layer, 'quiz', widget.level);
+    if (!await rewardCorrect(context, _layer)) return;
     await Future.delayed(const Duration(milliseconds: 1400));
     if (mounted) _next();
   }
@@ -101,6 +104,8 @@ class _QuizGameState extends State<QuizGame> {
       onRepeat: _speak,
       body: CelebrationLayer(
         key: _layer,
+        game: 'quiz',
+        level: widget.level,
         child: Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
           Flexible(child: Padding(padding: const EdgeInsets.all(8), child: FittedBox(child: top))),
           ChoiceBubbles(
@@ -109,7 +114,7 @@ class _QuizGameState extends State<QuizGame> {
             correct: answer,
             enabled: !busy,
             onCorrect: _right,
-            onWrong: gentleTryAgain,
+            onWrong: () => gentleTryAgain(_layer),
           ),
         ]),
       ),

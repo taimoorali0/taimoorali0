@@ -15,6 +15,9 @@ class MatchGame extends StatefulWidget {
   const MatchGame({super.key, required this.level});
   final int level;
 
+  /// Difficulty tier 1-3 (levels 1-3, 4-6, 7-9).
+  int get t => (level + 2) ~/ 3;
+
   @override
   State<MatchGame> createState() => _MatchGameState();
 }
@@ -38,9 +41,9 @@ class _MatchGameState extends State<MatchGame> {
   }
 
   void _round() {
-    final n = widget.level + 2;
+    final n = widget.t + 2;
     final letters = (upperAZ.split('')..shuffle(rnd)).take(n).toList();
-    switch (widget.level) {
+    switch (widget.t) {
       case 1:
         left = (List.of(animals)..shuffle(rnd)).take(n).toList();
         right = List.of(left);
@@ -66,7 +69,7 @@ class _MatchGameState extends State<MatchGame> {
   Future<void> _connect(int l, int r) async {
     if (answer[l] == r) {
       setState(() => done[l] = r);
-      await rewardCorrect(context, _layer, 'match', widget.level);
+      if (!await rewardCorrect(context, _layer)) return;
       if (done.length == left.length) {
         busy = true;
         await Future.delayed(const Duration(milliseconds: 1600));
@@ -74,7 +77,7 @@ class _MatchGameState extends State<MatchGame> {
       }
     } else {
       setState(() => wrongLeft = l);
-      gentleTryAgain();
+      gentleTryAgain(_layer);
       await Future.delayed(const Duration(milliseconds: 500));
       if (mounted) setState(() => wrongLeft = null);
     }
@@ -89,6 +92,10 @@ class _MatchGameState extends State<MatchGame> {
       onRepeat: () => TtsService.I.speak(tr('matchQ')),
       body: CelebrationLayer(
         key: _layer,
+        game: 'match',
+        level: widget.level,
+        goal: widget.t + 2,
+        hearts: 3,
         child: LayoutBuilder(builder: (context, c) {
           final n = left.length;
           final rowH = c.maxHeight / n;

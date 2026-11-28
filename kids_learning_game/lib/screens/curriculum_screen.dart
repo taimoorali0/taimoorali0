@@ -10,7 +10,7 @@ import '../widgets/game_scaffold.dart';
 import 'game_registry.dart';
 
 /// Guided learning path: steps unlock one by one.
-/// A step is done after 3 correct answers in that activity.
+/// A step is done when its level is won.
 class CurriculumScreen extends StatefulWidget {
   const CurriculumScreen({super.key});
   @override
@@ -18,14 +18,15 @@ class CurriculumScreen extends StatefulWidget {
 }
 
 const List<(String, int)> curriculumSteps = [
+  ('colors', 1), ('colors', 4),
   ('traceUpper', 1), ('lines', 1), ('pop', 1), ('dino', 1),
   ('missing', 1), ('numbers', 1), ('match', 1), ('words', 1),
   ('addition', 1), ('memory', 1), ('quiz', 1), ('traceLower', 1),
-  ('traceUpper', 2), ('lines', 2), ('pop', 2), ('missing', 2),
-  ('numbers', 2), ('match', 2), ('words', 2), ('dino', 2),
-  ('addition', 2), ('multiplication', 1), ('quiz', 2), ('traceLower', 2),
-  ('traceUpper', 3), ('lines', 3), ('pop', 3), ('missing', 3),
-  ('match', 3), ('words', 3), ('addition', 3), ('quiz', 3),
+  ('traceUpper', 4), ('lines', 4), ('pop', 4), ('missing', 4),
+  ('numbers', 4), ('match', 4), ('words', 4), ('dino', 4),
+  ('addition', 4), ('multiplication', 1), ('quiz', 4), ('traceLower', 4),
+  ('traceUpper', 7), ('lines', 7), ('pop', 7), ('missing', 7),
+  ('match', 7), ('words', 7), ('addition', 7), ('quiz', 7),
 ];
 
 class _CurriculumScreenState extends State<CurriculumScreen>
@@ -54,10 +55,10 @@ class _CurriculumScreenState extends State<CurriculumScreen>
     }
     final (id, level) = curriculumSteps[i];
     final g = gameById(id);
-    final before = AppState.I.correct(id, level);
     TtsService.I.speak(tr(id));
     await Navigator.push(context, MaterialPageRoute(builder: (_) => g.builder!(level)));
-    if (AppState.I.correct(id, level) - before >= 3 && i == step && step < curriculumSteps.length) {
+    // A step is done when that level has been won (at least 1 star).
+    if (AppState.I.levelStars(id, level) > 0 && i == step && step < curriculumSteps.length) {
       await AppState.I.setInt('curr_step', step + 1);
     }
     if (mounted) setState(() {});

@@ -139,8 +139,12 @@ class TraceBoard extends StatefulWidget {
     super.key,
     required this.shape,
     required this.onDone,
+    this.onMiss,
     this.ink = AppColors.purple,
   });
+
+  /// Called when a whole stroke went far off the shape (costs a heart).
+  final VoidCallback? onMiss;
 
   final TraceShape shape;
   final VoidCallback onDone;
@@ -154,7 +158,7 @@ class TraceBoardState extends State<TraceBoard> {
   List<Offset> _targets = [];
   List<bool> _covered = [];
   final List<List<Offset>> _strokes = [];
-  int _onPts = 0, _allPts = 0;
+  int _onPts = 0, _allPts = 0, _strokeOn = 0, _strokeAll = 0;
   bool _done = false;
 
   @override
@@ -199,7 +203,11 @@ class TraceBoardState extends State<TraceBoard> {
       if (!_covered[i] && d < r) _covered[i] = true;
     }
     _allPts++;
-    if (near) _onPts++;
+    _strokeAll++;
+    if (near) {
+      _onPts++;
+      _strokeOn++;
+    }
     _strokes.last.add(p);
     setState(() {});
     if (_done || _targets.isEmpty) return;
@@ -226,7 +234,15 @@ class TraceBoardState extends State<TraceBoard> {
           child: LayoutBuilder(builder: (context, c) {
             final side = c.maxWidth;
             return GestureDetector(
+              onPanEnd: (_) {
+                if (!_done && _strokeAll > 14 && _strokeOn < _strokeAll * 0.4) {
+                  setState(() => _strokes.removeLast());
+                  widget.onMiss?.call();
+                }
+              },
               onPanStart: (d) {
+                _strokeOn = 0;
+                _strokeAll = 0;
                 _strokes.add([]);
                 _add(d.localPosition / side);
               },
