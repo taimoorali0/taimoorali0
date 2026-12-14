@@ -41,7 +41,17 @@ score, activity-by-hour chart, top apps/sites, people ranking), device drawer wi
 Ctrl+K command palette, policy presets (social media / video / gaming), teams, user invites,
 and a bottom tab bar on phones (installable as an app).
 
-## Run the server
+## Install on an Ubuntu server / laptop (production)
+```bash
+git clone <this repo> && cd <repo>/officeguard
+sudo bash deploy/install_ubuntu.sh
+```
+Installs Python, **MySQL**, Nginx, creates the database with random passwords, runs OfficeGuard
+as a service that starts on boot, disables sleep/lid-close suspend, and sets daily backups.
+It prints the dashboard address, e.g. `http://192.168.1.10`. For access from anywhere see
+[deploy/PUBLIC_ACCESS.md](deploy/PUBLIC_ACCESS.md).
+
+## Run the server (development)
 ```bash
 cd server
 pip install -r requirements.txt
