@@ -1,0 +1,33 @@
+# Cloud deployment with automatic HTTPS.
+#   1. Point your domain's DNS (A record) to this server
+#   2. cp .env.example .env  and fill it in
+#   3. docker compose up -d
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: officeguard
+      POSTGRES_USER: officeguard
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "officeguard"], interval: 5s, retries: 10}
+
+  app:
+    build: {context: ., dockerfile: server/Dockerfile}
+    restart: unless-stopped
+    depends_on: {db: {condition: service_healthy}}
+    environment:
+      DATABASE_URL: postgresql+psycopg://officeguard:${DB_PASSWORD}@db/officeguard
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    volumes: [ogdata:/data]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN in .env} --to app:8000
+    volumes: [caddy:/data]
+    depends_on: [app]
+
+volumes: {pgdata: {}, ogdata: {}, caddy: {}}

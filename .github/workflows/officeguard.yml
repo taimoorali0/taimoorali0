@@ -1,0 +1,93 @@
+name: OfficeGuard CI
+
+on:
+  push:
+    paths: ["officeguard/**", ".github/workflows/officeguard.yml"]
+  workflow_dispatch:
+
+jobs:
+  server-and-dashboard:
+    name: Server (PostgreSQL) + agent (Linux) + dashboard E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_USER: og, POSTGRES_PASSWORD: og, POSTGRES_DB: og}
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://og:og@localhost:5432/og
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Install
+        run: |
+          pip install -r officeguard/server/requirements-dev.txt -r officeguard/agent/requirements-dev.txt
+          sudo apt-get install -y xvfb
+      - name: Migrations apply cleanly and match models
+        working-directory: officeguard/server
+        run: alembic upgrade head && alembic check
+      - name: Server tests (PostgreSQL)
+        working-directory: officeguard/server
+        run: |
+          psql postgresql://og:og@localhost:5432/og -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+          python -m pytest -q
+      - name: Agent tests incl. end-to-end with real screen capture (Xvfb)
+        working-directory: officeguard/agent
+        run: DATABASE_URL= xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest -q
+      - name: Dashboard E2E (Playwright)
+        working-directory: officeguard/dashboard/tests
+        run: |
+          npm install --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
+          node e2e.mjs
+      - name: Docker image builds, migrates a fresh database and serves
+        working-directory: officeguard
+        run: |
+          psql postgresql://og:og@localhost:5432/og -c "CREATE DATABASE og_docker"
+          docker build -f server/Dockerfile -t officeguard .
+          docker run -d --name og --network host -e JWT_SECRET=$(openssl rand -hex 32) \
+            -e DATABASE_URL=postgresql+psycopg://og:og@localhost:5432/og_docker officeguard
+          for i in $(seq 1 30); do curl -fs localhost:8000/api/health && break; sleep 2; done
+          curl -fs -X POST localhost:8000/api/auth/signup -H 'content-type: application/json' \
+            -d '{"company":"D","name":"D","email":"d@d.com","password":"Docker123"}' | grep token
+          curl -fs localhost:8000/ | grep -q OfficeGuard && curl -fsI localhost:8000/docs | head -1 || true
+          docker logs og
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: dashboard-screenshots, path: officeguard/dashboard/tests/out/}
+
+  windows-agent:
+    name: Windows agent - tests, build .exe installer, install & verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Install
+        run: pip install -r officeguard/server/requirements-dev.txt -r officeguard/agent/requirements-dev.txt
+      - name: Server tests on Windows
+        working-directory: officeguard/server
+        run: python -m pytest -q
+      - name: Agent tests on Windows (real Win32 APIs + real screen capture)
+        working-directory: officeguard/agent
+        run: python -m pytest -q
+      - name: Build officeguard.exe and installer
+        working-directory: officeguard/agent
+        run: ./build_windows.ps1
+      - name: Install silently and verify end to end
+        working-directory: officeguard/agent
+        run: python tests/windows_smoke.py
+      - name: Collect logs
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force logs | Out-Null
+          Copy-Item "$env:ProgramData\OfficeGuard\logs\*", officeguard/agent/agent-logs/* logs -ErrorAction SilentlyContinue
+          Copy-Item officeguard/agent/install.log, officeguard/agent/live-frame.jpg logs -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: windows-logs, path: logs/}
+      - uses: actions/upload-artifact@v4
+        with: {name: OfficeGuard-Setup, path: officeguard/agent/dist/OfficeGuard-Setup-*.exe}

@@ -1,84 +1,82 @@
-# OfficeGuard — Laptop Monitoring & Control (SaaS)
+# OfficeGuard
 
-Multi-company (SaaS) system for monitoring and controlling **Windows** office laptops.
-Works for your own office and for other companies (each company only sees its own data).
+Laptop monitoring & control for companies: one SaaS server for many companies, a Windows
+client app on each laptop, and a dashboard that works on desktop and phone (installable app).
 
-## Parts
-| Folder | What |
-|---|---|
-| `server/` | FastAPI backend (multi-tenant, JWT auth, plans/device limits) |
-| `agent/` | Windows agent installed on each laptop |
-| `dashboard/` | Admin web panel (mobile responsive, installable as phone app / PWA) |
+```
+officeguard/
+├── server/          FastAPI + PostgreSQL API (multi-company)          → server/README section below
+│   ├── app/core/        config, database, security, auth/roles
+│   ├── app/routers/     auth · agent · devices (live/recordings/commands) · policies · org · analytics
+│   ├── app/services/    productivity scoring · live frames · retention jobs
+│   ├── migrations/      Alembic database migrations
+│   └── tests/           53 API tests
+├── agent/           Windows client app (officeguard.exe + OfficeGuard-Setup.exe)
+│   ├── officeguard_agent/  activity · blocking · commands · screen · tray/badge · supervisor
+│   ├── installer/          Inno Setup installer + scheduled task
+│   └── tests/              20 tests incl. end-to-end with real screen capture + Windows install smoke test
+├── dashboard/       Web + mobile app (PWA): HTML/CSS/JS, service worker, icons, Playwright E2E
+├── deploy/          Ubuntu installer, backups, public access guide
+├── docs/            QA test plan (every function + test case)
+└── docker-compose.yml   cloud deployment with automatic HTTPS
+```
 
-## Features (v1)
-- Live status: online/offline, current app & window, idle time
-- Activity reports: time per app and per website, active vs idle
-- Website blocking (hosts file, all browsers) and app blocking (kills blocked .exe)
-- Remote control: lock, restart, shutdown, logoff, on-screen message
-- **Live screen view**: watch a laptop's screen in real time (~1 frame/sec). A red
-  "Screen is being viewed" badge shows on the laptop while an admin watches.
-- **Live wall**: all online screens at once (1×–6× grid, team filter, small frames every ~3s);
-  click any screen for full-size single view, ◀ ▶ or arrow keys to go screen by screen.
-- **Screen recording**: turn on per laptop, screenshot every 10s–5min, replay any day
-  with a play/slider timeline. Auto-deleted after `retention_days` (default 7).
-- Alerts: blocked site attempts, blocked apps closed
-- SaaS: company signup, enrollment token per company, plan device limits (free = 5)
-- Transparency: agent shows employees a notice that monitoring is active
+## Features
+- **Live screen** (single, full size, 1 frame/s) and **Live wall** (all screens, 1×–6× grid); ◀ ▶ through screens
+- **Screen recording** (screenshot every 10 s–5 min), day timeline player, auto-delete after N days
+- **Activity**: apps & websites used, active vs idle, productivity score, activity by hour, people ranking
+- **Blocking**: websites (all browsers, incl. www/m. sub-domains) and apps (.exe), presets, per-device rules
+- **Remote control**: lock, restart, shut down, sign out, on-screen message; history with status
+- **Alerts**: blocked-site attempts, blocked apps closed
+- **Roles**: Owner · Admin · Manager (own team only) · Viewer (read-only); **Teams**; invites with forced password change
+- **Audit log** of every sensitive action (who watched which screen, who locked which laptop…)
+- **SaaS**: unlimited companies, fully isolated; plans with device limits
+- **Transparency**: employees see a notice, a tray icon, and a red badge while their screen is viewed
 
 ## Security
-- Passwords hashed with bcrypt; password policy (8+ chars, letters and numbers)
-- Login brute-force protection (per IP and per account) + Nginx rate limit
-- Sessions expire after 24h; changing password or role signs out all other sessions
-- Device keys stored only as SHA-256 hashes
-- Strict security headers (CSP, no framing, HSTS on HTTPS), API docs off in production
-- Every company's data isolated; every sensitive action in the audit log
-- Server: firewall (SSH/80/443 only), fail2ban, auto security updates, sandboxed systemd service
-- Use HTTPS when public (see deploy/PUBLIC_ACCESS.md)
+bcrypt passwords + policy · brute-force lockout · 24 h sessions, revoked on password/role change ·
+device keys stored only as SHA-256 · strict security headers (CSP, HSTS, no framing) · input validation on
+every field · per-company isolation tested on every endpoint · agent runs as SYSTEM (employees can't close it) ·
+data folder locked to SYSTEM/Admins · firewall, fail2ban, auto security updates, sandboxed service on Ubuntu.
 
-## Roles
-| Role | Can do |
-|---|---|
-| **Owner** | Everything, incl. managing other owners |
-| **Admin** | All devices, policies, users, teams, recordings settings, audit log |
-| **Manager** | Only their team's devices: reports, live screen, recordings, lock/restart/message |
-| **Viewer** | Read-only reports (their team if assigned, otherwise all) |
-
-Every sensitive action (live view, remote commands, policy/role changes) is written to the **Audit log**.
-
-## Dashboard (v2 design)
-Sidebar app with dark/light mode, Overview analytics (online devices, active time, productivity
-score, activity-by-hour chart, top apps/sites, people ranking), device drawer with controls,
-Ctrl+K command palette, policy presets (social media / video / gaming), teams, user invites,
-and a bottom tab bar on phones (installable as an app).
-
-## Install on an Ubuntu server / laptop (production)
+## Install the server
+**Ubuntu laptop/server (office network or public):**
 ```bash
-git clone <this repo> && cd <repo>/officeguard
+git clone https://github.com/taimoorali0/taimoorali0.git && cd taimoorali0/officeguard
 sudo bash deploy/install_ubuntu.sh
 ```
-Installs Python, **PostgreSQL**, Nginx, firewall (ufw), fail2ban and automatic security updates;
-creates the database with random passwords, runs OfficeGuard as a sandboxed service that starts on
-boot, disables sleep/lid-close suspend, and sets daily backups.
-It prints the dashboard address, e.g. `http://192.168.1.10`. For access from anywhere see
-[deploy/PUBLIC_ACCESS.md](deploy/PUBLIC_ACCESS.md).
+Installs PostgreSQL, Nginx, firewall, runs migrations, starts on boot, daily backups. For access from
+anywhere see [deploy/PUBLIC_ACCESS.md](deploy/PUBLIC_ACCESS.md) (Cloudflare Tunnel = free HTTPS).
 
-## Run the server (development)
+**Cloud VPS with Docker (automatic HTTPS):**
 ```bash
-cd server
-pip install -r requirements.txt
-JWT_SECRET=some-long-secret uvicorn app.main:app --host 0.0.0.0 --port 8000
+cp .env.example .env    # set DOMAIN, DB_PASSWORD, JWT_SECRET
+docker compose up -d
 ```
-Open http://localhost:8000 → create company account. For production set
-`DATABASE_URL=postgresql://...` (add `psycopg2-binary`) and serve over HTTPS.
 
-## Install agent on a Windows laptop
-1. Dashboard → **Setup** → copy the `config.json` shown.
-2. Copy `agent/` folder to the laptop, save `config.json` inside it.
-3. Right-click `install_windows.bat` → **Run as administrator**.
+## Install on Windows laptops
+Download **OfficeGuard-Setup.exe** (built automatically by GitHub Actions → *Artifacts*, or run
+`agent/build_windows.ps1` on Windows). Run it as administrator and paste the server address and enrollment
+token from *Dashboard → Settings*. Mass deployment:
+```
+OfficeGuard-Setup.exe /VERYSILENT /SERVER=https://og.company.com /TOKEN=<token>
+```
+How it runs: a scheduled task starts `officeguard.exe supervisor` as SYSTEM at boot; it launches the agent on
+the logged-in user's desktop (as SYSTEM, so a normal employee cannot close it) and restarts it if needed.
+`officeguard.exe check` tests the server connection and screen capture (log in `C:\ProgramData\OfficeGuard\logs`).
 
-## Legal
-Only use on company-owned devices, with written employee consent / policy.
+## Mobile app
+Open the dashboard on Android/iPhone → *Add to Home screen* (Chrome: *Install app*). It runs full-screen with
+its own icon, bottom tab bar, and opens instantly (service worker).
 
-## Roadmap
-USB blocking, schedules (work hours), Stripe billing, teams & manager role,
-native mobile app (React Native), Windows service + tamper protection, email/push alerts.
+## Development & tests
+```bash
+cd server && pip install -r requirements-dev.txt && uvicorn app.main:app --reload    # http://localhost:8000
+pytest -q                                   # server
+cd ../agent && xvfb-run -a pytest -q        # agent (on Windows: pytest -q)
+cd ../dashboard/tests && node e2e.mjs       # dashboard in a real browser
+```
+Full test plan: [docs/QA_TEST_PLAN.md](docs/QA_TEST_PLAN.md). CI: `.github/workflows/officeguard.yml`.
+
+## Use responsibly
+Only on company-owned devices, with employees informed in writing according to local law.

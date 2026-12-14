@@ -18,7 +18,9 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3 python3-venv python
 echo "==> Copying app to $APP"
 id officeguard >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin officeguard
 mkdir -p "$APP" "$APP/data"
-cp -r "$SRC/server" "$SRC/dashboard" "$SRC/agent" "$SRC/deploy" "$APP/"
+rm -rf "$APP/server" "$APP/dashboard"
+cp -r "$SRC/server" "$SRC/dashboard" "$SRC/deploy" "$APP/"
+rm -rf "$APP/server/tests" "$APP/dashboard/tests"
 python3 -m venv "$APP/venv"
 "$APP/venv/bin/pip" install -q --upgrade pip
 "$APP/venv/bin/pip" install -q -r "$APP/server/requirements.txt"
@@ -40,6 +42,10 @@ DATA_DIR=$APP/data
 CONF
   chmod 600 "$ENVF"
 fi
+echo "==> Applying database migrations"
+set -a; . "$ENVF"; set +a
+(cd "$APP/server" && "$APP/venv/bin/alembic" upgrade head)
+
 chown -R root:root "$APP"; chown -R officeguard:officeguard "$APP/data"; chmod 750 "$APP/data"
 
 echo "==> Creating service (auto-starts on boot)"
