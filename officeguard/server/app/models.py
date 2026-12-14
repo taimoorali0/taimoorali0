@@ -16,6 +16,7 @@ class Company(Base):
     name: Mapped[str] = mapped_column(String(200))
     plan: Mapped[str] = mapped_column(String(30), default="free")  # free / pro / enterprise
     max_devices: Mapped[int] = mapped_column(Integer, default=5)
+    retention_days: Mapped[int] = mapped_column(Integer, default=7)  # screenshots auto-deleted after
     enroll_token: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: secrets.token_urlsafe(24))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     users = relationship("User", back_populates="company")
@@ -45,6 +46,10 @@ class Device(Base):
     current_app: Mapped[str] = mapped_column(String(300), default="")
     current_title: Mapped[str] = mapped_column(String(500), default="")
     idle_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    # screen recording (periodic screenshots) + live view
+    recording_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    recording_interval: Mapped[int] = mapped_column(Integer, default=60)  # seconds between shots
+    live_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     company = relationship("Company", back_populates="devices")
 
@@ -92,3 +97,12 @@ class Alert(Base):
     device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"))
     message: Mapped[str] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Screenshot(Base):
+    __tablename__ = "screenshots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    taken_at: Mapped[datetime] = mapped_column(DateTime, index=True, default=now)
+    path: Mapped[str] = mapped_column(String(400))

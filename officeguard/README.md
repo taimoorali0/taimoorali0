@@ -15,6 +15,10 @@ Works for your own office and for other companies (each company only sees its ow
 - Activity reports: time per app and per website, active vs idle
 - Website blocking (hosts file, all browsers) and app blocking (kills blocked .exe)
 - Remote control: lock, restart, shutdown, logoff, on-screen message
+- **Live screen view**: watch a laptop's screen in real time (~1 frame/sec). A red
+  "Screen is being viewed" badge shows on the laptop while an admin watches.
+- **Screen recording**: turn on per laptop, screenshot every 10s–5min, replay any day
+  with a play/slider timeline. Auto-deleted after `retention_days` (default 7).
 - Alerts: blocked site attempts, blocked apps closed
 - SaaS: company signup, enrollment token per company, plan device limits (free = 5)
 - Transparency: agent shows employees a notice that monitoring is active
@@ -37,5 +41,5 @@ Open http://localhost:8000 → create company account. For production set
 Only use on company-owned devices, with written employee consent / policy.
 
 ## Roadmap
-Screenshots, USB blocking, schedules (work hours), Stripe billing, teams & manager role,
+USB blocking, schedules (work hours), Stripe billing, teams & manager role,
 native mobile app (React Native), Windows service + tamper protection, email/push alerts.

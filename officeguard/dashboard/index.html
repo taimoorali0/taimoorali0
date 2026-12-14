@@ -24,7 +24,11 @@ button.d{background:#fbeaea;color:var(--bad)}
 .bar{height:8px;background:#e8edf3;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pri)}
 table{width:100%;border-collapse:collapse}td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
 .auth{max-width:380px;margin:60px auto}.auth input{margin-bottom:10px}code{background:#eef1f5;padding:3px 6px;border-radius:5px;word-break:break-all}
-.hidden{display:none}
+.hidden{display:none!important}
+#modal{position:fixed;inset:0;background:rgba(10,15,25,.85);display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
+#modal .box{background:#111a26;color:#fff;border-radius:10px;padding:12px;width:min(1200px,100%);max-height:100%;overflow:auto}
+#modal img{width:100%;max-height:72vh;object-fit:contain;border-radius:6px;background:#000;min-height:200px;display:block}
+#modal input[type=range]{padding:0}.rec{color:#e74c3c;font-weight:bold}
 </style>
 </head>
 <body>
@@ -55,6 +59,9 @@ table{width:100%;border-collapse:collapse}td{padding:6px 4px;border-bottom:1px s
     <p class="mute" id="planInfo"></p></div></section>
 </main></div>
 
+<div id="modal" class="hidden"><div class="box"><div class="row" style="margin-bottom:8px"><b id="mTitle"></b>
+<span id="mInfo" class="mute" style="color:#9fb0c4"></span><button class="s" style="flex:0 0 auto" onclick="closeModal()">Close ✕</button></div>
+<div id="mBody"></div></div></div>
 <script>
 const API = location.origin;
 let token = localStorage.getItem("og_token"), signup = false, me = null;
@@ -96,6 +103,8 @@ async function loadDevices(){
     <div class="mute">${esc(d.employee_name)} · ${esc(d.os)}</div>
     <div style="margin:8px 0">${d.online ? `Now: <b>${esc(d.current_app)}</b>${d.idle_seconds>120?' (idle '+fmt(d.idle_seconds)+')':''}<div class="mute">${esc(d.current_title).slice(0,90)}</div>` : `<span class="mute">Offline · last seen ${d.last_seen?new Date(d.last_seen+"Z").toLocaleString():'never'}</span>`}</div>
     <button class="s" onclick="showReport(${d.id},'${esc(d.hostname)}')">Report</button>
+    <button class="s" onclick="openLive(${d.id},'${esc(d.hostname)}')" ${d.online?'':'disabled'}>🔴 Live screen</button>
+    <button class="s" onclick="openRec(${d.id},'${esc(d.hostname)}',${d.recording_enabled},${d.recording_interval})">🎞️ Recordings${d.recording_enabled?' <span class="rec">●</span>':''}</button>
     <button class="s" onclick="cmd(${d.id},'lock')">Lock</button>
     <button class="s" onclick="cmd(${d.id},'message')">Message</button>
     <button class="s" onclick="cmd(${d.id},'restart')">Restart</button>
@@ -117,6 +126,65 @@ async function showReport(id, name){
     <p>Active <b>${fmt(r.active_seconds)}</b> · Idle <b>${fmt(r.idle_seconds)}</b></p>
     <div class="grid"><div><h4>Apps</h4><table>${list(r.apps)}</table></div><div><h4>Websites</h4><table>${list(r.sites)}</table></div></div></div>`;
   $("report").scrollIntoView({behavior:"smooth"});
+}
+// ---------- Live screen + recordings ----------
+let liveTimer = null, playTimer = null, lastUrl = null;
+async function imgBlob(path){
+  const r = await fetch(API+path,{headers:{Authorization:"Bearer "+token}});
+  if(!r.ok) return null; const u = URL.createObjectURL(await r.blob());
+  if(lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = u; return u;
+}
+function closeModal(){
+  clearInterval(liveTimer); clearInterval(playTimer); liveTimer = playTimer = null;
+  if($("modal").dataset.live) api(`/api/devices/${$("modal").dataset.live}/live`,{method:"DELETE"}).catch(()=>{});
+  delete $("modal").dataset.live; $("modal").classList.add("hidden"); $("mBody").innerHTML="";
+}
+async function openLive(id, name){
+  $("modal").classList.remove("hidden"); $("modal").dataset.live = id;
+  $("mTitle").textContent = "Live: "+name; $("mInfo").textContent = "Connecting… (up to 5s)";
+  $("mBody").innerHTML = `<img id="liveImg" alt="">`;
+  let n = 0;
+  const tick = async () => {
+    if (n++ % 5 === 0) api(`/api/devices/${id}/live`,{method:"POST"}).catch(()=>{});
+    const u = await imgBlob(`/api/devices/${id}/live.jpg?t=${Date.now()}`);
+    if (u) { $("liveImg").src = u; $("mInfo").textContent = "● LIVE · "+new Date().toLocaleTimeString(); }
+  };
+  tick(); liveTimer = setInterval(tick, 1000);
+}
+async function openRec(id, name, enabled, interval){
+  $("modal").classList.remove("hidden"); $("mTitle").textContent = "Recordings: "+name; $("mInfo").textContent = "";
+  const today = new Date().toISOString().slice(0,10);
+  $("mBody").innerHTML = `<div class="row" style="margin-bottom:10px;flex-wrap:wrap">
+    <label style="flex:0 0 auto"><input type="checkbox" id="recOn" style="width:auto" ${enabled?'checked':''}> Record screen</label>
+    <select id="recInt" style="flex:0 0 170px">${[10,30,60,120,300].map(s=>`<option value="${s}" ${s==interval?'selected':''}>every ${s<60?s+' sec':s/60+' min'}</option>`).join("")}</select>
+    <button class="s" style="flex:0 0 auto" onclick="saveRec(${id})">Save</button>
+    <input type="date" id="recDate" value="${today}" style="flex:0 0 170px" onchange="loadShots(${id})"></div>
+    <img id="recImg" alt=""><div class="row" style="margin-top:8px">
+    <button class="s" style="flex:0 0 auto" id="playBtn" onclick="togglePlay()">▶ Play</button>
+    <input type="range" id="recSlider" min="0" max="0" value="0" oninput="showShot()"><span id="recTime" style="flex:0 0 150px;text-align:right"></span></div>`;
+  loadShots(id);
+}
+let shots = [];
+async function saveRec(id){
+  await api(`/api/devices/${id}/recording`,{method:"PUT",body:JSON.stringify({enabled:$("recOn").checked,interval:+$("recInt").value})});
+  $("mInfo").textContent = "Saved"; loadDevices();
+}
+async function loadShots(id){
+  shots = await api(`/api/devices/${id}/screenshots?date=${$("recDate").value}`);
+  $("recSlider").max = Math.max(0, shots.length-1); $("recSlider").value = Math.max(0, shots.length-1);
+  $("mInfo").textContent = shots.length+" screenshots"; showShot();
+}
+async function showShot(){
+  const s = shots[+$("recSlider").value];
+  if(!s){ $("recImg").removeAttribute("src"); $("recTime").textContent="No recording this day"; return; }
+  $("recTime").textContent = new Date(s.taken_at+"Z").toLocaleTimeString();
+  const u = await imgBlob(`/api/screenshots/${s.id}.jpg`); if(u) $("recImg").src = u;
+}
+function togglePlay(){
+  if(playTimer){ clearInterval(playTimer); playTimer=null; $("playBtn").textContent="▶ Play"; return; }
+  if(+$("recSlider").value >= shots.length-1) $("recSlider").value = 0;
+  $("playBtn").textContent="⏸ Pause";
+  playTimer = setInterval(()=>{ const sl=$("recSlider"); if(+sl.value>=shots.length-1) return togglePlay(); sl.value=+sl.value+1; showShot(); }, 700);
 }
 async function loadRules(){
   const rs = await api("/api/rules");

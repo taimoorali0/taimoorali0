@@ -10,12 +10,16 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .db import Base, engine, get_db
-from .models import Company, User, Device, Activity, Rule, Command, Alert
+from .models import Company, User, Device, Activity, Rule, Command, Alert, Screenshot
+from .screens import router as screens_router, start_cleanup
 from .auth import hash_pw, verify_pw, make_token, current_user, current_device
 
 Base.metadata.create_all(engine)
 app = FastAPI(title="OfficeGuard API")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+app.include_router(screens_router)
+start_cleanup()
 
 PLANS = {"free": 5, "pro": 50, "enterprise": 10000}
 ONLINE_WINDOW = timedelta(seconds=90)
@@ -158,14 +162,15 @@ def devices(u: User = Depends(current_user), db: Session = Depends(get_db)):
         online = bool(d.last_seen and now - d.last_seen < ONLINE_WINDOW)
         out.append({"id": d.id, "hostname": d.hostname, "employee_name": d.employee_name, "os": d.os,
                     "online": online, "last_seen": d.last_seen, "current_app": d.current_app,
-                    "current_title": d.current_title, "idle_seconds": d.idle_seconds})
+                    "current_title": d.current_title, "idle_seconds": d.idle_seconds,
+                    "recording_enabled": d.recording_enabled, "recording_interval": d.recording_interval})
     return out
 
 
 @app.delete("/api/devices/{device_id}")
 def remove_device(device_id: int, u: User = Depends(current_user), db: Session = Depends(get_db)):
     dev = own_device(db, u, device_id)
-    for M in (Activity, Command, Alert, Rule):
+    for M in (Activity, Command, Alert, Rule, Screenshot):
         db.query(M).filter(M.device_id == dev.id).delete()
     db.delete(dev)
     db.commit()

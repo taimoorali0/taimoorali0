@@ -5,3 +5,4 @@ agent/state.json
 agent/build/
 agent/dist/
 *.spec
+data/

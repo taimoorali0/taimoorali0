@@ -5,6 +5,7 @@ Runs on each company laptop (as Administrator / service). It:
   * detects the website from the browser window title
   * blocks websites (hosts file) and apps (kills blocked processes)
   * executes remote commands: lock, restart, shutdown, logoff, message
+  * live screen view + optional screen recording (see screen.py)
   * shows a visible notice so employees know monitoring is active
 """
 import ctypes
@@ -168,11 +169,15 @@ def main():
         STATE.write_text(json.dumps(state))
     headers = {"X-Agent-Key": state["agent_key"]}
 
+    import threading
+    from screen import screen_loop
+    threading.Thread(target=screen_loop, args=(server, headers), daemon=True).start()
+
     interval, sync_every = cfg.get("interval_seconds", 5), cfg.get("sync_seconds", 30)
     if IS_WIN:
         import threading
         threading.Thread(target=notify, daemon=True, args=(
-            "This company laptop is monitored by OfficeGuard (apps, websites, active time) "
+            "This company laptop is monitored by OfficeGuard (apps, websites, active time, screen) "
             "according to company IT policy.",)).start()
 
     buffer, alerts, done = [], [], []
