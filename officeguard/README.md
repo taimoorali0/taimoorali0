@@ -23,6 +23,22 @@ Works for your own office and for other companies (each company only sees its ow
 - SaaS: company signup, enrollment token per company, plan device limits (free = 5)
 - Transparency: agent shows employees a notice that monitoring is active
 
+## Roles
+| Role | Can do |
+|---|---|
+| **Owner** | Everything, incl. managing other owners |
+| **Admin** | All devices, policies, users, teams, recordings settings, audit log |
+| **Manager** | Only their team's devices: reports, live screen, recordings, lock/restart/message |
+| **Viewer** | Read-only reports (their team if assigned, otherwise all) |
+
+Every sensitive action (live view, remote commands, policy/role changes) is written to the **Audit log**.
+
+## Dashboard (v2 design)
+Sidebar app with dark/light mode, Overview analytics (online devices, active time, productivity
+score, activity-by-hour chart, top apps/sites, people ranking), device drawer with controls,
+Ctrl+K command palette, policy presets (social media / video / gaming), teams, user invites,
+and a bottom tab bar on phones (installable as an app).
+
 ## Run the server
 ```bash
 cd server

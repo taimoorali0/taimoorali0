@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .auth import current_device, current_user
+from .auth import current_device, current_user, visible_device, require, audit, CAN_CONTROL, CAN_ADMIN
 from .db import get_db, SessionLocal
 from .models import Device, Screenshot, User, Company
 
@@ -22,10 +22,7 @@ _live_frames: dict[int, tuple[float, bytes]] = {}  # device_id -> (time, jpeg) i
 
 
 def own(db, u, device_id) -> Device:
-    d = db.get(Device, device_id)
-    if not d or d.company_id != u.company_id:
-        raise HTTPException(404, "Device not found")
-    return d
+    return visible_device(db, u, device_id)
 
 
 async def read_jpeg(req: Request) -> bytes:
@@ -67,7 +64,10 @@ async def upload_shot(req: Request, dev: Device = Depends(current_device), db: S
 @router.post("/api/devices/{device_id}/live")
 def live_ping(device_id: int, u: User = Depends(current_user), db: Session = Depends(get_db)):
     """Start / keep alive live view. Call every few seconds while watching."""
+    require(u, CAN_CONTROL)
     d = own(db, u, device_id)
+    if not (d.live_until and d.live_until > datetime.utcnow()):
+        audit(db, u, "Started live screen view", d.hostname)
     d.live_until = datetime.utcnow() + timedelta(seconds=LIVE_SECONDS)
     db.commit()
     return {"ok": True}
@@ -84,6 +84,7 @@ def live_stop(device_id: int, u: User = Depends(current_user), db: Session = Dep
 
 @router.get("/api/devices/{device_id}/live.jpg")
 def live_jpg(device_id: int, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    require(u, CAN_CONTROL)
     d = own(db, u, device_id)
     fr = _live_frames.get(d.id)
     if not fr or time.time() - fr[0] > 15:
@@ -99,7 +100,9 @@ class RecordingIn(BaseModel):
 
 @router.put("/api/devices/{device_id}/recording")
 def set_recording(device_id: int, data: RecordingIn, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    require(u, CAN_ADMIN)
     d = own(db, u, device_id)
+    audit(db, u, "Recording " + ("on" if data.enabled else "off"), d.hostname)
     d.recording_enabled, d.recording_interval = data.enabled, max(5, min(data.interval, 3600))
     db.commit()
     return {"enabled": d.recording_enabled, "interval": d.recording_interval}
@@ -107,6 +110,7 @@ def set_recording(device_id: int, data: RecordingIn, u: User = Depends(current_u
 
 @router.get("/api/devices/{device_id}/screenshots")
 def list_shots(device_id: int, date: str | None = None, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    require(u, CAN_CONTROL)
     d = own(db, u, device_id)
     day = datetime.strptime(date, "%Y-%m-%d") if date else datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     rows = db.query(Screenshot).filter(Screenshot.device_id == d.id, Screenshot.taken_at >= day,
@@ -116,9 +120,11 @@ def list_shots(device_id: int, date: str | None = None, u: User = Depends(curren
 
 @router.get("/api/screenshots/{shot_id}.jpg")
 def get_shot(shot_id: int, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    require(u, CAN_CONTROL)
     s = db.get(Screenshot, shot_id)
     if not s or s.company_id != u.company_id or not Path(s.path).exists():
         raise HTTPException(404)
+    own(db, u, s.device_id)  # team scoping for managers
     return FileResponse(s.path, media_type="image/jpeg")
 
 

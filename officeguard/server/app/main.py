@@ -12,13 +12,16 @@ from sqlalchemy.orm import Session
 from .db import Base, engine, get_db
 from .models import Company, User, Device, Activity, Rule, Command, Alert, Screenshot
 from .screens import router as screens_router, start_cleanup
-from .auth import hash_pw, verify_pw, make_token, current_user, current_device
+from .auth import (hash_pw, verify_pw, make_token, current_user, current_device, require, device_query,
+                   visible_device, audit, CAN_CONTROL, CAN_ADMIN)
+from .admin import router as admin_router
 
 Base.metadata.create_all(engine)
 app = FastAPI(title="OfficeGuard API")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 app.include_router(screens_router)
+app.include_router(admin_router)
 start_cleanup()
 
 PLANS = {"free": 5, "pro": 50, "enterprise": 10000}
@@ -98,8 +101,8 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
 @app.get("/api/me")
 def me(u: User = Depends(current_user)):
     c = u.company
-    return {"name": u.name, "email": u.email, "role": u.role,
-            "company": {"name": c.name, "plan": c.plan, "max_devices": c.max_devices,
+    return {"id": u.id, "name": u.name, "email": u.email, "role": u.role, "team_id": u.team_id,
+            "company": {"name": c.name, "plan": c.plan, "retention_days": c.retention_days, "max_devices": c.max_devices,
                         "enroll_token": c.enroll_token, "device_count": len(c.devices)}}
 
 
@@ -148,19 +151,16 @@ def heartbeat(data: HeartbeatIn, dev: Device = Depends(current_device), db: Sess
 
 # ---------- Dashboard endpoints (scoped to the user's company) ----------
 def own_device(db: Session, u: User, device_id: int) -> Device:
-    dev = db.get(Device, device_id)
-    if not dev or dev.company_id != u.company_id:
-        raise HTTPException(404, "Device not found")
-    return dev
+    return visible_device(db, u, device_id)
 
 
 @app.get("/api/devices")
 def devices(u: User = Depends(current_user), db: Session = Depends(get_db)):
     now = datetime.utcnow()
     out = []
-    for d in db.query(Device).filter_by(company_id=u.company_id).order_by(Device.hostname):
+    for d in device_query(db, u).order_by(Device.hostname):
         online = bool(d.last_seen and now - d.last_seen < ONLINE_WINDOW)
-        out.append({"id": d.id, "hostname": d.hostname, "employee_name": d.employee_name, "os": d.os,
+        out.append({"id": d.id, "hostname": d.hostname, "employee_name": d.employee_name, "os": d.os, "team_id": d.team_id,
                     "online": online, "last_seen": d.last_seen, "current_app": d.current_app,
                     "current_title": d.current_title, "idle_seconds": d.idle_seconds,
                     "recording_enabled": d.recording_enabled, "recording_interval": d.recording_interval})
@@ -169,7 +169,9 @@ def devices(u: User = Depends(current_user), db: Session = Depends(get_db)):
 
 @app.delete("/api/devices/{device_id}")
 def remove_device(device_id: int, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    require(u, CAN_ADMIN)
     dev = own_device(db, u, device_id)
+    audit(db, u, "Removed device", dev.hostname)
     for M in (Activity, Command, Alert, Rule, Screenshot):
         db.query(M).filter(M.device_id == dev.id).delete()
     db.delete(dev)
@@ -196,9 +198,11 @@ def report(device_id: int, days: int = 1, u: User = Depends(current_user), db: S
 
 @app.post("/api/devices/{device_id}/commands")
 def send_command(device_id: int, data: CommandIn, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    require(u, CAN_CONTROL)
     dev = own_device(db, u, device_id)
     if data.action not in ACTIONS:
         raise HTTPException(400, f"action must be one of {sorted(ACTIONS)}")
+    audit(db, u, f"Sent {data.action}", dev.hostname + (f": {data.payload}" if data.payload else ""))
     c = Command(company_id=u.company_id, device_id=dev.id, action=data.action, payload=data.payload[:500])
     db.add(c)
     db.commit()
@@ -213,12 +217,14 @@ def list_rules(u: User = Depends(current_user), db: Session = Depends(get_db)):
 
 @app.post("/api/rules")
 def add_rule(data: RuleIn, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    require(u, CAN_ADMIN)
     if data.kind not in ("site", "app"):
         raise HTTPException(400, "kind must be site or app")
     if data.device_id:
         own_device(db, u, data.device_id)
     value = data.value.strip().lower().removeprefix("https://").removeprefix("http://").removeprefix("www.").strip("/")
     r = Rule(company_id=u.company_id, kind=data.kind, value=value, device_id=data.device_id)
+    audit(db, u, f"Blocked {data.kind}", value)
     db.add(r)
     db.commit()
     return {"id": r.id}
@@ -226,9 +232,11 @@ def add_rule(data: RuleIn, u: User = Depends(current_user), db: Session = Depend
 
 @app.delete("/api/rules/{rule_id}")
 def del_rule(rule_id: int, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    require(u, CAN_ADMIN)
     r = db.get(Rule, rule_id)
     if not r or r.company_id != u.company_id:
         raise HTTPException(404, "Rule not found")
+    audit(db, u, f"Unblocked {r.kind}", r.value)
     db.delete(r)
     db.commit()
     return {"ok": True}
@@ -237,7 +245,7 @@ def del_rule(rule_id: int, u: User = Depends(current_user), db: Session = Depend
 @app.get("/api/alerts")
 def alerts(u: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = db.query(Alert, Device.hostname).join(Device, Alert.device_id == Device.id) \
-        .filter(Alert.company_id == u.company_id).order_by(Alert.created_at.desc()).limit(100).all()
+        .filter(Alert.device_id.in_([d.id for d in device_query(db, u)])).order_by(Alert.created_at.desc()).limit(100).all()
     return [{"id": a.id, "device": h, "message": a.message, "created_at": a.created_at} for a, h in rows]
 
 

@@ -23,6 +23,13 @@ class Company(Base):
     devices = relationship("Device", back_populates="company")
 
 
+class Team(Base):
+    __tablename__ = "teams"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -30,7 +37,9 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(200), unique=True)
     name: Mapped[str] = mapped_column(String(200))
     password_hash: Mapped[str] = mapped_column(String(200))
-    role: Mapped[str] = mapped_column(String(20), default="admin")  # owner / admin / manager
+    role: Mapped[str] = mapped_column(String(20), default="admin")  # owner|admin|manager|viewer
+    team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     company = relationship("Company", back_populates="users")
 
 
@@ -40,6 +49,7 @@ class Device(Base):
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
     hostname: Mapped[str] = mapped_column(String(200))
     employee_name: Mapped[str] = mapped_column(String(200), default="")
+    team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id"), nullable=True)
     os: Mapped[str] = mapped_column(String(100), default="Windows")
     agent_key: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: secrets.token_urlsafe(32))
     last_seen: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -106,3 +116,14 @@ class Screenshot(Base):
     device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
     taken_at: Mapped[datetime] = mapped_column(DateTime, index=True, default=now)
     path: Mapped[str] = mapped_column(String(400))
+
+
+class AuditLog(Base):
+    """Who did what - every admin action (live view, lock, rule change...) is recorded."""
+    __tablename__ = "audit_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    user_name: Mapped[str] = mapped_column(String(200))
+    action: Mapped[str] = mapped_column(String(100))
+    target: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
