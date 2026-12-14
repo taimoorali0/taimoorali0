@@ -53,7 +53,7 @@ class LiveIndicator:
 def screen_loop(server: str, headers: dict):
     indicator = LiveIndicator()
     status = {"live": False, "recording": False, "interval": 60}
-    last_status = last_shot = 0.0
+    last_status = last_shot = last_frame = 0.0
     while True:
         now = time.time()
         try:
@@ -61,9 +61,12 @@ def screen_loop(server: str, headers: dict):
                 status = requests.get(f"{server}/api/agent/screen-status", headers=headers, timeout=10).json()
                 last_status = now
             indicator.on = status["live"]
-            if status["live"]:
-                requests.post(f"{server}/api/agent/live-frame", data=grab_jpeg(1280, 55),
+            # single full view: big frame every 1s; wall view: small frame every 3s
+            if status["live"] and (status.get("hq") or now - last_frame >= 3):
+                big = status.get("hq")
+                requests.post(f"{server}/api/agent/live-frame", data=grab_jpeg(1280 if big else 640, 55 if big else 45),
                               headers={**headers, "Content-Type": "image/jpeg"}, timeout=10)
+                last_frame = now
             if status["recording"] and now - last_shot >= status["interval"]:
                 requests.post(f"{server}/api/agent/screenshot", data=grab_jpeg(1600, 65),
                               headers={**headers, "Content-Type": "image/jpeg"}, timeout=20)

@@ -59,7 +59,8 @@ class Device(Base):
     # screen recording (periodic screenshots) + live view
     recording_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     recording_interval: Mapped[int] = mapped_column(Integer, default=60)  # seconds between shots
-    live_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    live_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # any viewer (wall)
+    live_hq_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # single full view
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     company = relationship("Company", back_populates="devices")
 

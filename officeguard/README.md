@@ -17,6 +17,8 @@ Works for your own office and for other companies (each company only sees its ow
 - Remote control: lock, restart, shutdown, logoff, on-screen message
 - **Live screen view**: watch a laptop's screen in real time (~1 frame/sec). A red
   "Screen is being viewed" badge shows on the laptop while an admin watches.
+- **Live wall**: all online screens at once (1×–6× grid, team filter, small frames every ~3s);
+  click any screen for full-size single view, ◀ ▶ or arrow keys to go screen by screen.
 - **Screen recording**: turn on per laptop, screenshot every 10s–5min, replay any day
   with a play/slider timeline. Auto-deleted after `retention_days` (default 7).
 - Alerts: blocked site attempts, blocked apps closed

@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .auth import current_device, current_user, visible_device, require, audit, CAN_CONTROL, CAN_ADMIN
+from .auth import current_device, current_user, visible_device, device_query, require, audit, CAN_CONTROL, CAN_ADMIN
 from .db import get_db, SessionLocal
 from .models import Device, Screenshot, User, Company
 
@@ -35,8 +35,10 @@ async def read_jpeg(req: Request) -> bytes:
 # ----- agent side -----
 @router.get("/api/agent/screen-status")
 def screen_status(dev: Device = Depends(current_device)):
-    live = bool(dev.live_until and dev.live_until > datetime.utcnow())
-    return {"live": live, "recording": dev.recording_enabled, "interval": dev.recording_interval}
+    now = datetime.utcnow()
+    live = bool(dev.live_until and dev.live_until > now)
+    hq = bool(dev.live_hq_until and dev.live_hq_until > now)
+    return {"live": live, "hq": hq, "recording": dev.recording_enabled, "interval": dev.recording_interval}
 
 
 @router.post("/api/agent/live-frame")
@@ -68,15 +70,32 @@ def live_ping(device_id: int, u: User = Depends(current_user), db: Session = Dep
     d = own(db, u, device_id)
     if not (d.live_until and d.live_until > datetime.utcnow()):
         audit(db, u, "Started live screen view", d.hostname)
-    d.live_until = datetime.utcnow() + timedelta(seconds=LIVE_SECONDS)
+    d.live_until = d.live_hq_until = datetime.utcnow() + timedelta(seconds=LIVE_SECONDS)
     db.commit()
     return {"ok": True}
+
+
+@router.post("/api/live/wall")
+def live_wall(team_id: int | None = None, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Start / keep alive the all-screens wall (small frames, every ~3s) for online devices."""
+    require(u, CAN_CONTROL)
+    now = datetime.utcnow()
+    q = device_query(db, u).filter(Device.last_seen > now - timedelta(seconds=90))
+    if team_id:
+        q = q.filter(Device.team_id == team_id)
+    devs = q.all()
+    if devs and not any(d.live_until and d.live_until > now for d in devs):
+        audit(db, u, "Opened live wall", f"{len(devs)} devices")
+    for d in devs:
+        d.live_until = now + timedelta(seconds=LIVE_SECONDS)
+    db.commit()
+    return {"device_ids": [d.id for d in devs]}
 
 
 @router.delete("/api/devices/{device_id}/live")
 def live_stop(device_id: int, u: User = Depends(current_user), db: Session = Depends(get_db)):
     d = own(db, u, device_id)
-    d.live_until = None
+    d.live_hq_until = None
     db.commit()
     _live_frames.pop(d.id, None)
     return {"ok": True}
