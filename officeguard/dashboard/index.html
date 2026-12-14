@@ -542,12 +542,12 @@ async function pSettings(){
     <div class="sub" style="margin-top:6px">Plan <b style="text-transform:capitalize">${c.plan}</b> · ${c.device_count} of ${c.max_devices} devices used</div>
     <div class="track" style="height:6px;background:var(--panel2);border-radius:4px;overflow:hidden"><div style="height:100%;width:${Math.min(100,c.device_count/c.max_devices*100)}%;background:var(--acc)"></div></div></div></div>`:''}
   <div class="card"><h3>Your account</h3><div class="sub">${esc(me.email)} · <span class="role ${me.role}">${me.role}</span></div>
-    <div class="grid" style="gap:10px;margin-top:14px"><input class="inp" type="password" id="pwCur" placeholder="Current password"><input class="inp" type="password" id="pwNew" placeholder="New password (8+ characters)">
+    <div class="grid" style="gap:10px;margin-top:14px"><input class="inp" type="password" id="pwCur" placeholder="Current password"><input class="inp" type="password" id="pwNew" placeholder="New password (8+ chars, letters & numbers)">
     <div class="row"><button class="btn" onclick="changePw()">Change password</button><button class="btn ghost" onclick="toggleTheme()">Toggle dark / light</button><button class="btn ghost" onclick="logout()">Log out</button></div></div></div>
   </div>`;
 }
 async function saveCompany(){ await api("/api/company",{method:"PATCH",body:JSON.stringify({name:$("sName").value,retention_days:+$("sRet").value})}); me=await api("/api/me"); buildNav(); toast("Saved"); }
-async function changePw(){ try{ await api("/api/me/password",{method:"POST",body:JSON.stringify({current:$("pwCur").value,new:$("pwNew").value})}); toast("Password changed"); $("pwCur").value=$("pwNew").value=""; }catch(e){ toast(e.message); } }
+async function changePw(){ try{ const r=await api("/api/me/password",{method:"POST",body:JSON.stringify({current:$("pwCur").value,new:$("pwNew").value})}); token=r.token; localStorage.setItem("og_token",token); toast("Password changed · other sessions signed out"); $("pwCur").value=$("pwNew").value=""; }catch(e){ toast(e.message); } }
 
 /* ======================= command palette ======================= */
 async function openCmdk(){

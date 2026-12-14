@@ -10,9 +10,10 @@ APP=/opt/officeguard
 ENVF=/etc/officeguard.env
 PORT=8000
 
-echo "==> Installing packages (Python, MySQL, Nginx)"
+echo "==> Installing packages (Python, PostgreSQL, Nginx, firewall, auto security updates)"
 apt-get update -q
-apt-get install -y -q python3 python3-venv python3-pip mysql-server nginx
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3 python3-venv python3-pip postgresql nginx \
+  ufw fail2ban unattended-upgrades openssl
 
 echo "==> Copying app to $APP"
 id officeguard >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin officeguard
@@ -23,25 +24,29 @@ python3 -m venv "$APP/venv"
 "$APP/venv/bin/pip" install -q -r "$APP/server/requirements.txt"
 
 if [ ! -f "$ENVF" ]; then
-  echo "==> Creating MySQL database and secrets"
-  DBPASS="$(openssl rand -hex 16)"
-  mysql -e "CREATE DATABASE IF NOT EXISTS officeguard CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-  mysql -e "CREATE USER IF NOT EXISTS 'officeguard'@'localhost' IDENTIFIED BY '$DBPASS';"
-  mysql -e "ALTER USER 'officeguard'@'localhost' IDENTIFIED BY '$DBPASS'; GRANT ALL ON officeguard.* TO 'officeguard'@'localhost'; FLUSH PRIVILEGES;"
+  echo "==> Creating PostgreSQL database and secrets"
+  systemctl enable -q --now postgresql
+  DBPASS="$(openssl rand -hex 24)"
+  sudo -u postgres psql -qtc "SELECT 1 FROM pg_roles WHERE rolname='officeguard'" | grep -q 1 \
+    || sudo -u postgres psql -qc "CREATE ROLE officeguard LOGIN"
+  sudo -u postgres psql -qc "ALTER ROLE officeguard PASSWORD '$DBPASS'"
+  sudo -u postgres psql -qtc "SELECT 1 FROM pg_database WHERE datname='officeguard'" | grep -q 1 \
+    || sudo -u postgres psql -qc "CREATE DATABASE officeguard OWNER officeguard ENCODING 'UTF8'"
   cat > "$ENVF" <<CONF
-DATABASE_URL=mysql+pymysql://officeguard:$DBPASS@localhost/officeguard?charset=utf8mb4
+OG_ENV=production
+DATABASE_URL=postgresql+psycopg://officeguard:$DBPASS@127.0.0.1/officeguard
 JWT_SECRET=$(openssl rand -hex 32)
 DATA_DIR=$APP/data
 CONF
   chmod 600 "$ENVF"
 fi
-chown -R officeguard:officeguard "$APP"
+chown -R root:root "$APP"; chown -R officeguard:officeguard "$APP/data"; chmod 750 "$APP/data"
 
 echo "==> Creating service (auto-starts on boot)"
 cat > /etc/systemd/system/officeguard.service <<UNIT
 [Unit]
 Description=OfficeGuard server
-After=network-online.target mysql.service
+After=network-online.target postgresql.service
 Wants=network-online.target
 
 [Service]
@@ -52,6 +57,15 @@ WorkingDirectory=$APP/server
 ExecStart=$APP/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port $PORT --workers 1 --proxy-headers
 Restart=always
 RestartSec=3
+# sandboxing
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=$APP/data
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
 
 [Install]
 WantedBy=multi-user.target
@@ -59,9 +73,18 @@ UNIT
 
 echo "==> Configuring Nginx on port 80"
 cat > /etc/nginx/sites-available/officeguard <<NGX
+limit_req_zone \$binary_remote_addr zone=og_auth:10m rate=10r/m;
 server {
     listen 80 default_server;
     server_name _;
+    server_tokens off;
+    location /api/auth/ {
+        limit_req zone=og_auth burst=10 nodelay;
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
     client_max_body_size 5m;          # screenshots
     location / {
         proxy_pass http://127.0.0.1:$PORT;
@@ -82,13 +105,16 @@ if grep -q "^#\?HandleLidSwitch=" /etc/systemd/logind.conf; then
 fi
 systemctl mask -q sleep.target suspend.target hibernate.target hybrid-sleep.target || true
 
-# firewall (only if ufw is active)
-if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow 80/tcp; ufw allow 443/tcp; fi
+echo "==> Firewall: allow only SSH, HTTP, HTTPS"
+ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+ufw default deny incoming >/dev/null; ufw --force enable >/dev/null
+systemctl enable -q --now fail2ban            # blocks SSH brute force
+dpkg-reconfigure -f noninteractive unattended-upgrades   # automatic security updates
 
 echo "30 2 * * * root bash $APP/deploy/backup.sh >/dev/null 2>&1" > /etc/cron.d/officeguard-backup
 
 systemctl daemon-reload
-systemctl enable -q --now mysql nginx officeguard
+systemctl enable -q --now postgresql nginx officeguard
 systemctl restart officeguard nginx
 sleep 3
 systemctl is-active --quiet officeguard && echo "==> Service running" || { journalctl -u officeguard -n 30 --no-pager; exit 1; }

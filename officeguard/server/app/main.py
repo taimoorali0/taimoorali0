@@ -1,7 +1,10 @@
 """OfficeGuard API - multi-tenant (SaaS) laptop monitoring & control."""
 from datetime import datetime, timedelta
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException
+import os
+import re
+import secrets
+from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
@@ -15,10 +18,22 @@ from .screens import router as screens_router, start_cleanup
 from .auth import (hash_pw, verify_pw, make_token, current_user, current_device, require, device_query,
                    visible_device, audit, CAN_CONTROL, CAN_ADMIN)
 from .admin import router as admin_router
+from .security import PRODUCTION, SecurityHeaders, limiter, client_ip, sha256
 
 Base.metadata.create_all(engine)
-app = FastAPI(title="OfficeGuard API")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app = FastAPI(title="OfficeGuard API", docs_url=None if PRODUCTION else "/docs",
+              redoc_url=None, openapi_url=None if PRODUCTION else "/openapi.json")
+app.add_middleware(SecurityHeaders)
+# Dashboard is served from the same origin; only allow extra origins if configured (e.g. a mobile app)
+_origins = [o for o in os.getenv("CORS_ORIGINS", "").split(",") if o]
+if _origins:
+    app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_methods=["*"], allow_headers=["*"])
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def check_password(p: str):
+    if len(p) < 8 or p.isdigit() or p.isalpha():
+        raise HTTPException(400, "Password must be at least 8 characters with letters and numbers")
 
 app.include_router(screens_router)
 app.include_router(admin_router)
@@ -77,25 +92,32 @@ ACTIONS = {"lock", "restart", "shutdown", "logoff", "message"}
 
 # ---------- Auth / tenants ----------
 @app.post("/api/auth/signup")
-def signup(data: SignupIn, db: Session = Depends(get_db)):
+def signup(data: SignupIn, req: Request, db: Session = Depends(get_db)):
+    limiter.check("signup:" + client_ip(req), 5, 3600)
+    if not EMAIL_RE.match(data.email) or not data.company.strip() or not data.name.strip():
+        raise HTTPException(400, "Please enter a valid company, name and email")
+    check_password(data.password)
     if db.query(User).filter_by(email=data.email.lower()).first():
         raise HTTPException(400, "Email already registered")
-    company = Company(name=data.company, plan="free", max_devices=PLANS["free"])
+    company = Company(name=data.company.strip()[:200], plan="free", max_devices=PLANS["free"])
     db.add(company)
     db.flush()
     user = User(company_id=company.id, email=data.email.lower(), name=data.name,
                 password_hash=hash_pw(data.password), role="owner")
     db.add(user)
     db.commit()
-    return {"token": make_token(user.id)}
+    return {"token": make_token(user)}
 
 
 @app.post("/api/auth/login")
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    user = db.query(User).filter_by(email=form.username.lower()).first()
+def login(req: Request, form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    email = form.username.lower().strip()
+    limiter.check("login-ip:" + client_ip(req), 20, 300)      # 20 tries / 5 min per IP
+    limiter.check("login-user:" + email, 8, 900)               # 8 tries / 15 min per account
+    user = db.query(User).filter_by(email=email).first()
     if not user or not verify_pw(form.password, user.password_hash):
         raise HTTPException(401, "Wrong email or password")
-    return {"access_token": make_token(user.id), "token_type": "bearer"}
+    return {"access_token": make_token(user), "token_type": "bearer"}
 
 
 @app.get("/api/me")
@@ -108,20 +130,24 @@ def me(u: User = Depends(current_user)):
 
 # ---------- Agent endpoints ----------
 @app.post("/api/agent/enroll")
-def enroll(data: EnrollIn, db: Session = Depends(get_db)):
+def enroll(data: EnrollIn, req: Request, db: Session = Depends(get_db)):
+    limiter.check("enroll:" + client_ip(req), 30, 3600)
     company = db.query(Company).filter_by(enroll_token=data.enroll_token).first()
     if not company:
         raise HTTPException(401, "Invalid enrollment token")
     existing = db.query(Device).filter_by(company_id=company.id, hostname=data.hostname).first()
+    key = secrets.token_urlsafe(32)  # only the hash is stored; re-enrolling issues a new key
     if existing:
-        return {"agent_key": existing.agent_key, "device_id": existing.id}
+        existing.agent_key_hash = sha256(key)
+        db.commit()
+        return {"agent_key": key, "device_id": existing.id}
     if len(company.devices) >= company.max_devices:
         raise HTTPException(402, "Device limit reached for plan - upgrade")
-    dev = Device(company_id=company.id, hostname=data.hostname,
-                 employee_name=data.employee_name, os=data.os)
+    dev = Device(company_id=company.id, hostname=data.hostname[:200], agent_key_hash=sha256(key),
+                 employee_name=data.employee_name[:200], os=data.os[:100])
     db.add(dev)
     db.commit()
-    return {"agent_key": dev.agent_key, "device_id": dev.id}
+    return {"agent_key": key, "device_id": dev.id}
 
 
 @app.post("/api/agent/heartbeat")

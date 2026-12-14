@@ -25,6 +25,16 @@ Works for your own office and for other companies (each company only sees its ow
 - SaaS: company signup, enrollment token per company, plan device limits (free = 5)
 - Transparency: agent shows employees a notice that monitoring is active
 
+## Security
+- Passwords hashed with bcrypt; password policy (8+ chars, letters and numbers)
+- Login brute-force protection (per IP and per account) + Nginx rate limit
+- Sessions expire after 24h; changing password or role signs out all other sessions
+- Device keys stored only as SHA-256 hashes
+- Strict security headers (CSP, no framing, HSTS on HTTPS), API docs off in production
+- Every company's data isolated; every sensitive action in the audit log
+- Server: firewall (SSH/80/443 only), fail2ban, auto security updates, sandboxed systemd service
+- Use HTTPS when public (see deploy/PUBLIC_ACCESS.md)
+
 ## Roles
 | Role | Can do |
 |---|---|
@@ -46,8 +56,9 @@ and a bottom tab bar on phones (installable as an app).
 git clone <this repo> && cd <repo>/officeguard
 sudo bash deploy/install_ubuntu.sh
 ```
-Installs Python, **MySQL**, Nginx, creates the database with random passwords, runs OfficeGuard
-as a service that starts on boot, disables sleep/lid-close suspend, and sets daily backups.
+Installs Python, **PostgreSQL**, Nginx, firewall (ufw), fail2ban and automatic security updates;
+creates the database with random passwords, runs OfficeGuard as a sandboxed service that starts on
+boot, disables sleep/lid-close suspend, and sets daily backups.
 It prints the dashboard address, e.g. `http://192.168.1.10`. For access from anywhere see
 [deploy/PUBLIC_ACCESS.md](deploy/PUBLIC_ACCESS.md).
 

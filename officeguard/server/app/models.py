@@ -38,6 +38,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(200))
     password_hash: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(20), default="admin")  # owner|admin|manager|viewer
+    token_version: Mapped[int] = mapped_column(Integer, default=0)  # bump to log out all sessions
     team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     company = relationship("Company", back_populates="users")
@@ -51,7 +52,7 @@ class Device(Base):
     employee_name: Mapped[str] = mapped_column(String(200), default="")
     team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id"), nullable=True)
     os: Mapped[str] = mapped_column(String(100), default="Windows")
-    agent_key: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: secrets.token_urlsafe(32))
+    agent_key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)  # sha256 of agent key
     last_seen: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     current_app: Mapped[str] = mapped_column(String(300), default="")
     current_title: Mapped[str] = mapped_column(String(500), default="")

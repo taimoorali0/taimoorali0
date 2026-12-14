@@ -8,7 +8,14 @@ from sqlalchemy.orm import Session
 from .db import get_db
 from .models import User, Device, AuditLog
 
-SECRET = os.getenv("JWT_SECRET", "change-me-in-production")
+from .security import PRODUCTION, sha256
+
+SECRET = os.getenv("JWT_SECRET", "")
+if not SECRET:
+    if PRODUCTION:
+        raise RuntimeError("JWT_SECRET must be set in production")
+    SECRET = "dev-only-secret-do-not-use-in-production"
+TOKEN_HOURS = int(os.getenv("TOKEN_HOURS", "24"))
 pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
@@ -21,24 +28,25 @@ def verify_pw(p: str, h: str) -> bool:
     return pwd.verify(p, h)
 
 
-def make_token(user_id: int) -> str:
-    exp = datetime.utcnow() + timedelta(days=7)
-    return jwt.encode({"sub": str(user_id), "exp": exp}, SECRET, algorithm="HS256")
+def make_token(user: User) -> str:
+    exp = datetime.utcnow() + timedelta(hours=TOKEN_HOURS)
+    return jwt.encode({"sub": str(user.id), "v": user.token_version, "exp": exp}, SECRET, algorithm="HS256")
 
 
 def current_user(token: str = Depends(oauth2), db: Session = Depends(get_db)) -> User:
     try:
-        uid = int(jwt.decode(token, SECRET, algorithms=["HS256"])["sub"])
+        claims = jwt.decode(token, SECRET, algorithms=["HS256"])
+        uid, ver = int(claims["sub"]), int(claims.get("v", -1))
     except (JWTError, KeyError, ValueError):
         raise HTTPException(401, "Invalid token")
     user = db.get(User, uid)
-    if not user:
-        raise HTTPException(401, "User not found")
+    if not user or user.token_version != ver:
+        raise HTTPException(401, "Session expired, please sign in again")
     return user
 
 
 def current_device(x_agent_key: str = Header(...), db: Session = Depends(get_db)) -> Device:
-    dev = db.query(Device).filter_by(agent_key=x_agent_key).first()
+    dev = db.query(Device).filter_by(agent_key_hash=sha256(x_agent_key)).first()
     if not dev:
         raise HTTPException(401, "Unknown agent")
     return dev

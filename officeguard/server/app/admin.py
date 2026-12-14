@@ -3,7 +3,7 @@ import secrets
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -66,7 +66,7 @@ def invite(data: InviteIn, u: User = Depends(current_user), db: Session = Depend
     if db.query(User).filter_by(email=data.email.lower()).first():
         raise HTTPException(400, "Email already registered")
     _check_team(db, u, data.team_id)
-    temp = secrets.token_urlsafe(8)
+    temp = secrets.token_urlsafe(9) + "7"
     x = User(company_id=u.company_id, name=data.name, email=data.email.lower(), role=data.role,
              team_id=data.team_id, password_hash=hash_pw(temp))
     db.add(x)
@@ -89,6 +89,8 @@ def update_user(user_id: int, data: UserPatch, u: User = Depends(current_user), 
             raise HTTPException(400, "Invalid role")
         if x.id == u.id and data.role != u.role:
             raise HTTPException(400, "You cannot change your own role")
+        if x.role != data.role:
+            x.token_version += 1  # force re-login with new permissions
         x.role = data.role
     if data.clear_team:
         x.team_id = None
@@ -250,12 +252,16 @@ class PasswordIn(BaseModel):
 
 
 @router.post("/me/password")
-def change_password(data: PasswordIn, u: User = Depends(current_user), db: Session = Depends(get_db)):
+def change_password(data: PasswordIn, req: Request, u: User = Depends(current_user), db: Session = Depends(get_db)):
     from .auth import verify_pw
+    from .security import limiter
+    limiter.check(f"pw:{u.id}", 10, 900)
     if not verify_pw(data.current, u.password_hash):
         raise HTTPException(400, "Current password is wrong")
-    if len(data.new) < 8:
-        raise HTTPException(400, "Use at least 8 characters")
+    from .main import check_password
+    from .auth import make_token
+    check_password(data.new)
     u.password_hash = hash_pw(data.new)
+    u.token_version += 1  # sign out every other session
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "token": make_token(u)}
