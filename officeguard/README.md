@@ -1,0 +1,41 @@
+# OfficeGuard — Laptop Monitoring & Control (SaaS)
+
+Multi-company (SaaS) system for monitoring and controlling **Windows** office laptops.
+Works for your own office and for other companies (each company only sees its own data).
+
+## Parts
+| Folder | What |
+|---|---|
+| `server/` | FastAPI backend (multi-tenant, JWT auth, plans/device limits) |
+| `agent/` | Windows agent installed on each laptop |
+| `dashboard/` | Admin web panel (mobile responsive, installable as phone app / PWA) |
+
+## Features (v1)
+- Live status: online/offline, current app & window, idle time
+- Activity reports: time per app and per website, active vs idle
+- Website blocking (hosts file, all browsers) and app blocking (kills blocked .exe)
+- Remote control: lock, restart, shutdown, logoff, on-screen message
+- Alerts: blocked site attempts, blocked apps closed
+- SaaS: company signup, enrollment token per company, plan device limits (free = 5)
+- Transparency: agent shows employees a notice that monitoring is active
+
+## Run the server
+```bash
+cd server
+pip install -r requirements.txt
+JWT_SECRET=some-long-secret uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+Open http://localhost:8000 → create company account. For production set
+`DATABASE_URL=postgresql://...` (add `psycopg2-binary`) and serve over HTTPS.
+
+## Install agent on a Windows laptop
+1. Dashboard → **Setup** → copy the `config.json` shown.
+2. Copy `agent/` folder to the laptop, save `config.json` inside it.
+3. Right-click `install_windows.bat` → **Run as administrator**.
+
+## Legal
+Only use on company-owned devices, with written employee consent / policy.
+
+## Roadmap
+Screenshots, USB blocking, schedules (work hours), Stripe billing, teams & manager role,
+native mobile app (React Native), Windows service + tamper protection, email/push alerts.

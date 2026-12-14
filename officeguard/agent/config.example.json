@@ -1,0 +1,7 @@
+{
+  "server": "https://your-server.com",
+  "enroll_token": "PASTE_TOKEN_FROM_DASHBOARD",
+  "employee_name": "Ali Khan",
+  "interval_seconds": 5,
+  "sync_seconds": 30
+}

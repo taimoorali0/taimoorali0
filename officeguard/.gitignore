@@ -1,0 +1,7 @@
+*.db
+__pycache__/
+agent/config.json
+agent/state.json
+agent/build/
+agent/dist/
+*.spec

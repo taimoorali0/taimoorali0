@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OfficeGuard</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f3a5f">
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1c2430;--mute:#6b7685;--pri:#1f3a5f;--ok:#1a8f5a;--bad:#c0392b;--line:#e3e7ee}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--pri);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;flex:1}nav button{background:none;border:0;color:#cfd9e6;font-size:15px;padding:6px 8px;cursor:pointer}
+nav button.on{color:#fff;border-bottom:2px solid #fff}
+main{max-width:1100px;margin:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.mute{color:var(--mute);font-size:13px}input,select{padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit;width:100%}
+button.b{background:var(--pri);color:#fff;border:0;border-radius:7px;padding:9px 14px;font:inherit;cursor:pointer}
+button.s{background:#eef1f5;color:var(--ink);border:0;border-radius:7px;padding:7px 10px;font:inherit;cursor:pointer;margin:3px 3px 0 0}
+button.d{background:#fbeaea;color:var(--bad)}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.bar{height:8px;background:#e8edf3;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pri)}
+table{width:100%;border-collapse:collapse}td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.auth{max-width:380px;margin:60px auto}.auth input{margin-bottom:10px}code{background:#eef1f5;padding:3px 6px;border-radius:5px;word-break:break-all}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div id="authView" class="auth card">
+  <h2 id="authTitle">Sign in to OfficeGuard</h2>
+  <div id="signupFields" class="hidden"><input id="company" placeholder="Company name"><input id="name" placeholder="Your name"></div>
+  <input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password">
+  <button class="b" style="width:100%" onclick="doAuth()">Continue</button>
+  <p class="mute" id="authErr"></p>
+  <p class="mute"><a href="#" onclick="toggleSignup();return false" id="authSwitch">New company? Create an account</a></p>
+</div>
+
+<div id="appView" class="hidden">
+<header><h1>OfficeGuard <span class="mute" id="coName" style="color:#cfd9e6"></span></h1>
+<nav><button data-t="devices" class="on">Devices</button><button data-t="rules">Block rules</button><button data-t="alerts">Alerts</button><button data-t="setup">Setup</button><button onclick="logout()">Logout</button></nav></header>
+<main>
+  <section id="t-devices"><div class="grid" id="devGrid"></div><div id="report"></div></section>
+  <section id="t-rules" class="hidden"><div class="card"><h3>Add block rule</h3>
+    <div class="row"><select id="rKind" style="flex:0 0 130px"><option value="site">Website</option><option value="app">App (.exe)</option></select>
+    <input id="rVal" placeholder="facebook.com  or  steam.exe"><button class="b" style="flex:0 0 auto" onclick="addRule()">Block</button></div>
+    <p class="mute">Applies to all laptops. Websites blocked in all browsers; apps are closed when opened.</p></div>
+    <div class="card"><table id="ruleTbl"></table></div></section>
+  <section id="t-alerts" class="hidden"><div class="card"><table id="alertTbl"></table></div></section>
+  <section id="t-setup" class="hidden"><div class="card"><h3>Add a Windows laptop</h3>
+    <ol><li>Copy the <b>agent</b> folder to the laptop.</li>
+    <li>Create <code>config.json</code>:<pre id="cfg"></pre></li>
+    <li>Right-click <code>install_windows.bat</code> → Run as administrator.</li></ol>
+    <p class="mute" id="planInfo"></p></div></section>
+</main></div>
+
+<script>
+const API = location.origin;
+let token = localStorage.getItem("og_token"), signup = false, me = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = s => { s = Math.round(s||0); const h = Math.floor(s/3600), m = Math.floor(s%3600/60); return h ? `${h}h ${m}m` : `${m}m`; };
+
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, {...opts, headers: {"Content-Type":"application/json", Authorization:"Bearer "+token, ...(opts.headers||{})}});
+  if (r.status === 401) { logout(); throw new Error("auth"); }
+  const j = await r.json(); if (!r.ok) throw new Error(j.detail || "Error"); return j;
+}
+function toggleSignup(){ signup=!signup; $("signupFields").classList.toggle("hidden",!signup);
+  $("authTitle").textContent = signup ? "Create company account" : "Sign in to OfficeGuard";
+  $("authSwitch").textContent = signup ? "Have an account? Sign in" : "New company? Create an account"; }
+async function doAuth(){
+  $("authErr").textContent = "";
+  try {
+    let r;
+    if (signup) r = await fetch(API+"/api/auth/signup",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({company:$("company").value,name:$("name").value,email:$("email").value,password:$("password").value})});
+    else r = await fetch(API+"/api/auth/login",{method:"POST",body:new URLSearchParams({username:$("email").value,password:$("password").value})});
+    const j = await r.json(); if (!r.ok) throw new Error(j.detail);
+    token = j.token || j.access_token; localStorage.setItem("og_token", token); start();
+  } catch(e){ $("authErr").textContent = e.message; }
+}
+function logout(){ localStorage.removeItem("og_token"); token=null; $("appView").classList.add("hidden"); $("authView").classList.remove("hidden"); }
+
+document.querySelectorAll("nav button[data-t]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on")); b.classList.add("on");
+  document.querySelectorAll("main section").forEach(s=>s.classList.add("hidden")); $("t-"+b.dataset.t).classList.remove("hidden");
+  ({devices:loadDevices,rules:loadRules,alerts:loadAlerts,setup:()=>{}})[b.dataset.t]();
+});
+
+async function loadDevices(){
+  const ds = await api("/api/devices");
+  $("devGrid").innerHTML = ds.length ? ds.map(d => `<div class="card">
+    <b><span class="dot" style="background:${d.online?'var(--ok)':'#aab'}"></span>${esc(d.hostname)}</b>
+    <div class="mute">${esc(d.employee_name)} · ${esc(d.os)}</div>
+    <div style="margin:8px 0">${d.online ? `Now: <b>${esc(d.current_app)}</b>${d.idle_seconds>120?' (idle '+fmt(d.idle_seconds)+')':''}<div class="mute">${esc(d.current_title).slice(0,90)}</div>` : `<span class="mute">Offline · last seen ${d.last_seen?new Date(d.last_seen+"Z").toLocaleString():'never'}</span>`}</div>
+    <button class="s" onclick="showReport(${d.id},'${esc(d.hostname)}')">Report</button>
+    <button class="s" onclick="cmd(${d.id},'lock')">Lock</button>
+    <button class="s" onclick="cmd(${d.id},'message')">Message</button>
+    <button class="s" onclick="cmd(${d.id},'restart')">Restart</button>
+    <button class="s d" onclick="cmd(${d.id},'shutdown')">Shutdown</button></div>`).join("")
+    : `<div class="card">No laptops yet. Go to <b>Setup</b> to install the agent.</div>`;
+}
+async function cmd(id, action){
+  let payload = "";
+  if (action === "message") { payload = prompt("Message to show on screen:"); if (!payload) return; }
+  else if (!confirm(`${action} this laptop?`)) return;
+  await api(`/api/devices/${id}/commands`, {method:"POST", body:JSON.stringify({action,payload})});
+  alert("Sent. The laptop will act within ~30 seconds.");
+}
+async function showReport(id, name){
+  const days = 1, r = await api(`/api/devices/${id}/report?days=${days}`);
+  const list = (rows) => { const max = Math.max(1,...rows.map(x=>x.seconds));
+    return rows.length ? rows.map(x=>`<tr><td style="width:40%">${esc(x.name)}</td><td><div class="bar"><i style="width:${x.seconds/max*100}%"></i></div></td><td style="width:70px;text-align:right">${fmt(x.seconds)}</td></tr>`).join("") : `<tr><td class="mute">No data yet</td></tr>`; };
+  $("report").innerHTML = `<div class="card"><h3>${esc(name)} — last 24h</h3>
+    <p>Active <b>${fmt(r.active_seconds)}</b> · Idle <b>${fmt(r.idle_seconds)}</b></p>
+    <div class="grid"><div><h4>Apps</h4><table>${list(r.apps)}</table></div><div><h4>Websites</h4><table>${list(r.sites)}</table></div></div></div>`;
+  $("report").scrollIntoView({behavior:"smooth"});
+}
+async function loadRules(){
+  const rs = await api("/api/rules");
+  $("ruleTbl").innerHTML = rs.length ? rs.map(r=>`<tr><td>${r.kind==='site'?'🌐':'🖥️'} ${esc(r.value)}</td><td style="text-align:right"><button class="s d" onclick="delRule(${r.id})">Remove</button></td></tr>`).join("") : `<tr><td class="mute">Nothing blocked yet</td></tr>`;
+}
+async function addRule(){ if(!$("rVal").value.trim()) return;
+  try { await api("/api/rules",{method:"POST",body:JSON.stringify({kind:$("rKind").value,value:$("rVal").value})}); $("rVal").value=""; loadRules(); } catch(e){ alert(e.message); } }
+async function delRule(id){ await api("/api/rules/"+id,{method:"DELETE"}); loadRules(); }
+async function loadAlerts(){
+  const as = await api("/api/alerts");
+  $("alertTbl").innerHTML = as.length ? as.map(a=>`<tr><td class="mute" style="width:170px">${new Date(a.created_at+"Z").toLocaleString()}</td><td><b>${esc(a.device)}</b></td><td>${esc(a.message)}</td></tr>`).join("") : `<tr><td class="mute">No alerts</td></tr>`;
+}
+async function start(){
+  try { me = await api("/api/me"); } catch { return; }
+  $("authView").classList.add("hidden"); $("appView").classList.remove("hidden");
+  $("coName").textContent = "· " + me.company.name;
+  $("cfg").textContent = JSON.stringify({server:API, enroll_token:me.company.enroll_token, employee_name:"Employee Name", interval_seconds:5, sync_seconds:30}, null, 2);
+  $("planInfo").textContent = `Plan: ${me.company.plan} · ${me.company.device_count}/${me.company.max_devices} laptops used`;
+  loadDevices();
+}
+setInterval(()=>{ if(token && !$("t-devices").classList.contains("hidden")) loadDevices().catch(()=>{}); }, 15000);
+if (token) start();
+</script>
+</body>
+</html>
