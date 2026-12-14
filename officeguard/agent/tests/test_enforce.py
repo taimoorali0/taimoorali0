@@ -56,6 +56,9 @@ def test_run_command_dispatch(monkeypatch):
     calls = []
     monkeypatch.setattr(enforce.winapi, "run", lambda cmd: calls.append(cmd) or True)
     monkeypatch.setattr(enforce.winapi, "message_box", lambda text, *a: calls.append(["msg", text]))
+    # never lock / sign out the machine running the tests
+    monkeypatch.setattr(enforce.winapi, "lock_workstation", lambda: calls.append(["lock"]) or True)
+    monkeypatch.setattr(enforce.winapi, "logoff", lambda: calls.append(["logoff"]) or True)
     assert enforce.run_command({"id": 1, "action": "restart"})
     assert enforce.run_command({"id": 2, "action": "shutdown"})
     assert enforce.run_command({"id": 3, "action": "message", "payload": "Hello"})
@@ -64,3 +67,4 @@ def test_run_command_dispatch(monkeypatch):
     assert not enforce.run_command({"id": 6, "action": "rm -rf"})
     time.sleep(0.1)
     assert calls[0][:2] == ["shutdown", "/r"] and calls[1][:2] == ["shutdown", "/s"] and ["msg", "Hello"] in calls
+    assert ["lock"] in calls and ["logoff"] in calls

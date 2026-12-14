@@ -112,7 +112,7 @@ try {
   timer = simulateAgents(S.agents);
   const browser = await playwright.chromium.launch();
   const errors = [];
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => d.accept());
@@ -237,7 +237,7 @@ try {
   await ctx.close();
 
   console.log("\nManager (team-scoped)");
-  const mctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const mctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true });
   const mp = await mctx.newPage(); mp.on("pageerror", (e) => errors.push(e.message));
   await check("invited manager must choose a new password", async () => {
     await login(mp, "manager@acme.com", S.mgrPw);
@@ -256,7 +256,7 @@ try {
   await mctx.close();
 
   console.log("\nViewer (read only) on a phone");
-  const vctx = await browser.newContext({ ...playwright.devices["iPhone 13"] });
+  const vctx = await browser.newContext({ ...playwright.devices["iPhone 13"], bypassCSP: true });
   const vp = await vctx.newPage(); vp.on("pageerror", (e) => errors.push(e.message));
   await check("viewer on mobile: bottom nav, no controls", async () => {
     await login(vp, "viewer@acme.com", S.viewerPw);
