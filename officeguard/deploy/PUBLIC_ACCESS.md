@@ -25,6 +25,8 @@ ingress:
 CFG
 sudo cloudflared service install && sudo systemctl enable --now cloudflared
 ```
+If the installer said "dashboard port 8080" (because another website already uses port 80
+on this server), write `service: http://localhost:8080` instead.
 Then use `"server": "https://app.yourdomain.com"` in every laptop's config.json.
 Works even if your internet has no public/static IP.
 
