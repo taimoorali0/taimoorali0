@@ -9,9 +9,9 @@ from ..core.config import settings
 from ..core.db import get_db, utcnow
 from ..core.deps import current_device
 from ..core.security import client_ip, limiter, new_secret, sha256
-from ..models import Alert, Command, Company, Device, Rule, Screenshot, Activity
+from ..models import Alert, Command, Company, Device, Screenshot, Activity
 from ..schemas import EnrollIn, HeartbeatIn
-from ..services import live
+from ..services import live, restrictions
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
@@ -49,12 +49,20 @@ def heartbeat(data: HeartbeatIn, dev: Device = Depends(current_device), db: Sess
                                    seconds=a.seconds, app=a.app[:300], title=a.title[:500],
                                    domain=a.domain[:300], idle=a.idle) for a in data.activities])
     for msg in dict.fromkeys(data.alerts):  # de-duplicate
-        db.add(Alert(company_id=dev.company_id, device_id=dev.id, message=msg[:500]))
+        db.add(Alert(company_id=dev.company_id, device_id=dev.id, message=msg[:500], level="warning"))
     if data.done_commands:
         db.query(Command).filter(Command.device_id == dev.id, Command.id.in_(data.done_commands)) \
             .update({"status": "done"}, synchronize_session=False)
-    rules = db.query(Rule).filter(Rule.company_id == dev.company_id,
-                                  (Rule.device_id.is_(None)) | (Rule.device_id == dev.id)).all()
+    rules = {r.id: r for r in restrictions.device_rules(db, dev)}  # only rules that apply to this device
+    for v in data.violations:
+        if v.rule_id in rules:
+            restrictions.record_violation(db, dev, rules[v.rule_id], now)
+    for a in data.access_requests:
+        if a.rule_id in rules:
+            restrictions.add_request(db, dev, rules[a.rule_id], a.reason)
+    db.flush()
+    policy = restrictions.policy_for(db, dev, now)
+    notices = restrictions.take_notices(db, dev)
     fresh = now - timedelta(minutes=settings.command_ttl_minutes)
     cmds = db.query(Command).filter(Command.device_id == dev.id, Command.status == "pending",
                                     Command.created_at >= fresh).order_by(Command.id).all()
@@ -62,9 +70,9 @@ def heartbeat(data: HeartbeatIn, dev: Device = Depends(current_device), db: Sess
         c.status = "sent"
     db.commit()
     return {
-        "blocked_sites": sorted({r.value for r in rules if r.kind == "site"}),
-        "blocked_apps": sorted({r.value for r in rules if r.kind == "app"}),
+        **policy,  # blocked_sites, blocked_apps, restrictions
         "commands": [{"id": c.id, "action": c.action, "payload": c.payload} for c in cmds],
+        "notices": notices,
         "server_time": now.isoformat(),
     }
 

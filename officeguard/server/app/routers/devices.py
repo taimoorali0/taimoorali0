@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..core.config import CAN_ADMIN, CAN_CONTROL, settings
 from ..core.db import get_db, utcnow
 from ..core.deps import audit, current_user, device_query, require, visible_device
-from ..models import Activity, Alert, Command, Device, Rule, Screenshot, User
+from ..models import AccessRequest, Activity, Alert, Command, Device, Rule, RuleState, Screenshot, User
 from ..schemas import CommandIn, DevicePatch, RecordingIn
 from ..services import live
 from ..services.maintenance import delete_screenshot_files
@@ -57,8 +57,12 @@ def delete_device(device_id: int, request: Request, u: User = Depends(current_us
     d = visible_device(db, u, device_id)
     shots = db.query(Screenshot).filter_by(device_id=d.id).all()
     delete_screenshot_files(shots)
-    for M in (Activity, Command, Alert, Rule, Screenshot):
+    for M in (RuleState, AccessRequest, Activity, Command, Alert, Screenshot):
         db.query(M).filter(M.device_id == d.id).delete(synchronize_session=False)
+    for r in db.query(Rule).filter_by(device_id=d.id):  # device-only rules and their states
+        db.query(RuleState).filter_by(rule_id=r.id).delete(synchronize_session=False)
+        db.query(AccessRequest).filter_by(rule_id=r.id).delete(synchronize_session=False)
+        db.delete(r)
     live.drop(d.id)
     audit(db, u, "Removed device", d.hostname, request)
     db.delete(d)

@@ -42,6 +42,25 @@ def foreground() -> tuple[str, str]:
         return "unknown", ""
 
 
+def close_tab(expected_title: str) -> bool:
+    """Close the browser tab the user is looking at (Ctrl+W) - only if it is still that tab."""
+    if not IS_WIN or not expected_title:
+        return False
+    try:
+        hwnd = win32gui.GetForegroundWindow()
+        if not hwnd or win32gui.GetWindowText(hwnd) != expected_title:
+            return False
+        u = ctypes.windll.user32
+        VK_CONTROL, VK_W, KEYUP = 0x11, 0x57, 0x0002
+        u.keybd_event(VK_CONTROL, 0, 0, 0)
+        u.keybd_event(VK_W, 0, 0, 0)
+        u.keybd_event(VK_W, 0, KEYUP, 0)
+        u.keybd_event(VK_CONTROL, 0, KEYUP, 0)
+        return True
+    except Exception:
+        return False
+
+
 def lock_workstation() -> bool:
     if not IS_WIN:
         return False

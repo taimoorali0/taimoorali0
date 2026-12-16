@@ -17,13 +17,21 @@ KNOWN_TITLES = [
     ("outlook", "outlook.office.com"), ("pinterest", "pinterest.com"), ("snapchat", "snapchat.com"),
     (" / x", "x.com"), ("on x:", "x.com"), ("twitter", "x.com"),
 ]
+# A search for "youtube" is not a visit to youtube.com.
+SEARCH_PAGE = [(re.compile(r"\s[-—–]\s(google search)$", re.I), "google.com"),
+               (re.compile(r"\s[-—–]\s(bing|search)$", re.I), "bing.com"),
+               (re.compile(r"\s(at|[-—–])\sduckduckgo$", re.I), "duckduckgo.com"),
+               (re.compile(r"\s[-—–]\syahoo search( results)?$", re.I), "search.yahoo.com")]
 BROWSER_SUFFIX = re.compile(r"\s+[-—–]\s+(google chrome|microsoft​? edge|mozilla firefox|brave|opera|vivaldi).*$", re.I)
 
 
 def domain_from(app: str, title: str) -> str:
     if app not in BROWSERS or not title:
         return ""
-    t = BROWSER_SUFFIX.sub("", title)
+    t = BROWSER_SUFFIX.sub("", title).strip()
+    for pat, engine in SEARCH_PAGE:
+        if pat.search(t):
+            return engine
     m = DOMAIN_RE.search(t)
     if m:
         return m.group(1).lower().removeprefix("www.")

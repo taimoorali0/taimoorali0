@@ -178,19 +178,86 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".wtile img[src^='blob:']").length === 3, null, { timeout: 20000 });
     await page.screenshot({ path: join(OUT, "04-live-wall.png") });
   });
-  await check("policies: block a site + preset", async () => {
+  await check("policies: block a site + warn-first preset", async () => {
     await page.click("aside >> text=Policies");
-    await page.fill("#rVal", "https://www.reddit.com/r/x"); await page.click("button:has-text('Block')");
-    await page.waitForSelector("text=reddit.com");
+    await page.fill("#rVal", "https://www.reddit.com/r/x"); await page.selectOption("#rMode", "block");
+    await page.click("button:has-text('Add rule')");
+    await page.waitForSelector("td >> text=reddit.com");
+    await page.selectOption("#rMode", "warn"); await page.selectOption("#rLim", "1");
     await page.click("text=+ Social media");
-    await page.waitForSelector("text=instagram.com");
+    await page.waitForSelector("td >> text=instagram.com");
     const hb = await api("/api/agent/heartbeat", { agent: S.agents["PC-SARA"].key, body: {} });
-    assert(hb.blocked_sites.includes("reddit.com") && hb.blocked_sites.includes("tiktok.com"), "agent didn't get rules");
+    assert(hb.blocked_sites.includes("reddit.com"), "reddit should be blocked straight away");
+    assert(!hb.blocked_sites.includes("instagram.com"), "instagram should warn first, not block");
+    assert(hb.restrictions.find((r) => r.value === "instagram.com").status === "warn", "instagram not in warn mode");
+    await page.screenshot({ path: join(OUT, "08-policies.png") });
   });
   await check("invalid rule shows a readable error", async () => {
-    await page.fill("#rVal", "not a domain"); await page.click("button:has-text('Block')");
+    await page.fill("#rVal", "not a domain"); await page.click("button:has-text('Add rule')");
     await page.waitForSelector(".toast");
     assert(!(await page.textContent(".toast")).includes("[object"), "unreadable error");
+  });
+  await check("change a rule's mode from the table", async () => {
+    const row = page.locator("tr", { hasText: "tiktok.com" });
+    await row.locator("select >> nth=0").selectOption("alert");
+    await page.waitForSelector("text=Rule updated");
+    const r = (await api("/api/rules", { token: S.owner })).find((x) => x.value === "tiktok.com");
+    assert(r.mode === "alert", "mode not saved: " + r.mode);
+  });
+  const ruleId = async (v) => (await api("/api/rules", { token: S.owner })).find((x) => x.value === v).id;
+  await check("warn first, then block, then admin unblocks for one person", async () => {
+    const ig = await ruleId("instagram.com"), sara = S.agents["PC-SARA"];
+    await api("/api/agent/heartbeat", { agent: sara.key, body: { violations: [{ rule_id: ig }] } });
+    await page.click("aside >> text=Alerts");
+    await page.waitForSelector("td >> text=Warning 1 of 1: opened instagram.com");
+    await api("/api/agent/heartbeat", { agent: sara.key, body: { violations: [{ rule_id: ig }] } });
+    await page.click("aside >> text=Overview"); await page.click("aside >> text=Alerts");
+    await page.waitForSelector("td >> text=now BLOCKED");
+    await page.click(".tabs >> text=Critical");
+    await page.waitForFunction(() => { const r = [...document.querySelectorAll("tbody tr")];
+      return r.length && r.every((x) => x.textContent.includes("Critical")); });
+    await page.click(".tabs >> text=All");
+    await page.click("aside >> text=Devices"); await page.click("text=Sara Khan");
+    const row = page.locator("#restr .rrow", { hasText: "instagram.com" });
+    await row.locator("text=Blocked after 1 warning").waitFor();
+    await page.waitForTimeout(600); await row.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(OUT, "09-person-rules.png") });
+    await row.locator("button:has-text('Unblock')").click();
+    await row.locator("text=Warns first").waitFor();
+    const hb = await api("/api/agent/heartbeat", { agent: sara.key, body: {} });
+    assert(!hb.blocked_sites.includes("instagram.com"), "still blocked after unblock");
+    const bilal = await api("/api/agent/heartbeat", { agent: S.agents["PC-BILAL"].key, body: {} });
+    assert(bilal.restrictions.find((r) => r.value === "instagram.com").strikes === 0, "other person affected");
+    await page.click(".drawer .icon-btn");
+  });
+  await check("employee access request approved from Alerts", async () => {
+    const rd = await ruleId("reddit.com"), bilal = S.agents["PC-BILAL"];
+    await api("/api/agent/heartbeat", { agent: bilal.key, body: { access_requests: [{ rule_id: rd, reason: "Research for a client" }] } });
+    await page.click("aside >> text=Overview"); await page.click("aside >> text=Alerts");
+    await page.waitForSelector("text=Access requests · 1");
+    await page.waitForSelector("text=“Research for a client”");
+    await page.waitForTimeout(2700);
+    await page.screenshot({ path: join(OUT, "10-access-request.png") });
+    await page.selectOption("[id^=dur]", "60");
+    await page.click("button:has-text('Approve')");
+    await page.waitForSelector("text=Approved");
+    await page.waitForFunction(() => !document.body.textContent.includes("Access requests ·"));
+    const hb = await api("/api/agent/heartbeat", { agent: bilal.key, body: {} });
+    assert(!hb.blocked_sites.includes("reddit.com"), "reddit still blocked for Bilal");
+    const req = (await api("/api/access-requests?status=all", { token: S.owner }))[0];
+    assert(req.status === "approved" && req.minutes === 60 && req.decided_by === "Taimoor Ali", "request not approved");
+    const sara = await api("/api/agent/heartbeat", { agent: S.agents["PC-SARA"].key, body: {} });
+    assert(sara.blocked_sites.includes("reddit.com"), "approval leaked to another person");
+  });
+  await check("new alert shows a badge and a pop-up while on another page", async () => {
+    await page.click("aside >> text=Overview"); await page.waitForSelector(".kpi");
+    await page.waitForTimeout(500);
+    const tk = await ruleId("tiktok.com");
+    await api("/api/agent/heartbeat", { agent: S.agents["PC-HINA"].key, body: { violations: [{ rule_id: tk }] } });
+    await page.waitForSelector('aside .nav[data-p="alerts"] .nb', { timeout: 20000 });
+    await page.waitForSelector(".toast >> text=Hina Raza", { timeout: 5000 });
+    await page.click("aside >> text=Alerts");
+    await page.waitForFunction(() => !document.querySelector('aside .nav[data-p="alerts"] .nb'));
   });
   await check("teams: create and delete", async () => {
     await page.click("aside >> text=Teams");
@@ -208,12 +275,14 @@ try {
   });
   await check("audit log records actions", async () => {
     await page.click("aside >> text=Audit log");
-    for (const t of ["Sent lock", "Started live screen view", "Opened live wall", "Blocked site", "Invited admin"])
+    for (const t of ["Sent lock", "Started live screen view", "Opened live wall", "Blocked site", "Warn-then-block site",
+                     "Unblocked for one person", "Approved access (1 hour)", "Invited admin"])
       await page.waitForSelector(`td >> text=${t}`);
   });
   await check("settings: install instructions and token", async () => {
     await page.click("aside >> text=Settings");
     await page.waitForSelector("text=OfficeGuard-Setup.exe");
+    await page.waitForSelector("text=Alert notifications");
     assert((await page.inputValue("#enrTok")).length > 10, "no token");
   });
   await check("Ctrl+K command palette jumps to a device", async () => {

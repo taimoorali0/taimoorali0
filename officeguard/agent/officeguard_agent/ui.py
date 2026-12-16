@@ -68,3 +68,74 @@ def start_tray(version: str, server: str):
 def show_notice():
     from .winapi import message_box
     threading.Thread(target=message_box, args=(NOTICE, "OfficeGuard"), daemon=True).start()
+
+
+_dialog_lock = threading.Lock()
+
+
+def policy_dialog(event, on_request):
+    """Warning / blocked pop-up for the employee, with 'Request access'. Never blocks the caller."""
+    threading.Thread(target=_policy_dialog, args=(event, on_request), daemon=True, name="policy-dialog").start()
+
+
+def _policy_dialog(event, on_request):
+    from .policy import message_for
+    if not _dialog_lock.acquire(blocking=False):
+        return  # one pop-up at a time
+    try:
+        import tkinter as tk
+        heading, text = message_for(event)
+        color = "#d68910" if event.kind == "warn" else "#c0392b"
+        root = tk.Tk()
+        root.title("OfficeGuard")
+        root.attributes("-topmost", True)
+        root.resizable(False, False)
+        root.configure(bg="white")
+        top = tk.Frame(root, bg=color)
+        top.pack(fill="x")
+        tk.Label(top, text=("⚠  " if event.kind == "warn" else "⛔  ") + heading, fg="white", bg=color,
+                 font=("Segoe UI", 14, "bold"), padx=18, pady=12, anchor="w").pack(fill="x")
+        tk.Label(root, text=text, bg="white", fg="#1f2937", font=("Segoe UI", 10), justify="left",
+                 wraplength=420, padx=18, pady=14, anchor="w").pack(fill="x")
+        req = tk.Frame(root, bg="white", padx=18)
+        tk.Label(req, text="Why do you need it for work?", bg="white", fg="#374151",
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        reason = tk.Entry(req, font=("Segoe UI", 10), width=52)
+        reason.pack(fill="x", pady=(4, 0), ipady=4)
+        status = tk.Label(root, text="", bg="white", fg="#047857", font=("Segoe UI", 9, "bold"), padx=18)
+        btns = tk.Frame(root, bg="white", padx=18, pady=14)
+        btns.pack(fill="x", side="bottom")
+
+        def send():
+            if not req.winfo_ismapped():
+                req.pack(fill="x", before=btns)
+                ask.configure(text="Send request")
+                reason.focus_set()
+                return
+            on_request(reason.get())
+            req.pack_forget()
+            ask.pack_forget()
+            status.configure(text="Request sent to your admin. You will see the answer here.")
+            status.pack(fill="x", before=btns)
+            root.after(4000, root.destroy)
+
+        tk.Button(btns, text="OK", width=10, command=root.destroy, font=("Segoe UI", 10)).pack(side="right")
+        ask = tk.Button(btns, text="Request access", command=send, font=("Segoe UI", 10))
+        ask.pack(side="right", padx=8)
+        reason.bind("<Return>", lambda e: send())
+        root.update_idletasks()
+        w, h = root.winfo_reqwidth(), root.winfo_reqheight()
+        root.geometry(f"+{(root.winfo_screenwidth() - w) // 2}+{(root.winfo_screenheight() - h) // 3}")
+        root.lift()
+        root.focus_force()
+        root.after(60_000, root.destroy)  # never stays forever
+        root.mainloop()
+    except Exception as e:  # no display (tests / headless): fall back to a plain message box
+        log.debug("dialog unavailable: %s", e)
+    finally:
+        _dialog_lock.release()
+
+
+def show_message(text: str):
+    from .winapi import message_box
+    threading.Thread(target=message_box, args=(text, "OfficeGuard"), daemon=True).start()

@@ -93,7 +93,7 @@ tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--panel2)}
 @keyframes pulse{50%{opacity:.3}}
 .actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .actions .btn{justify-content:center}
-.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:40;font-weight:500;box-shadow:var(--shadow);animation:up .2s}
+.toast{max-width:min(560px,calc(100vw - 32px));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:40;font-weight:500;box-shadow:var(--shadow);animation:up .2s}
 @keyframes up{from{transform:translate(-50%,10px);opacity:0}}
 .cmdk{position:fixed;left:50%;top:14vh;transform:translateX(-50%);width:min(560px,94vw);background:var(--bg2);border:1px solid var(--line);border-radius:16px;z-index:30;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5)}
 .cmdk input{border:0;border-bottom:1px solid var(--line);background:none;width:100%;padding:16px 18px;font-size:16px;outline:none}
@@ -118,3 +118,19 @@ tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--panel2)}
   .auth{grid-template-columns:1fr}.auth .hero{display:none}
   .hide-m{display:none}
 }
+/* rules, requests, alert levels */
+.pill.bad{background:rgba(229,72,77,.12);color:var(--bad)}.pill.bad .d{background:var(--bad)}
+.pill.wrn{background:rgba(217,138,6,.14);color:var(--warn)}.pill.wrn .d{background:var(--warn)}
+.pill.ok{background:rgba(18,164,107,.12);color:var(--good)}.pill.ok .d{background:var(--good)}
+.pill .d{background:var(--neutral)}
+.rrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.rrow:first-child{border-top:0}
+.btn.sm{padding:6px 11px;font-size:13px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:12px}
+.steps p{margin:8px 0 0;color:var(--ink2);font-size:13.5px;line-height:1.5}
+.nav .nb{margin-left:auto;background:var(--bad);color:#fff;border-radius:99px;font-size:11px;line-height:18px;min-width:18px;padding:0 6px;text-align:center;font-weight:700}
+.mobile-nav .nav{position:relative}
+.mobile-nav .nav .nb{position:absolute;top:2px;right:50%;margin-right:-22px;min-width:16px;line-height:16px;font-size:10px;padding:0 4px}
+.tabs{display:inline-flex;background:var(--panel2);border-radius:10px;padding:3px;gap:2px}
+.tabs button{border:0;background:none;padding:6px 12px;border-radius:8px;color:var(--ink2);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.tabs button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(15,19,32,.12)}

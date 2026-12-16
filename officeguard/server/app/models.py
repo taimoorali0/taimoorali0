@@ -2,7 +2,7 @@
 import secrets
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .core.db import Base, utcnow
@@ -86,6 +86,44 @@ class Rule(Base):
     kind: Mapped[str] = mapped_column(String(10))  # site | app
     value: Mapped[str] = mapped_column(String(300))
     device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), nullable=True)
+    # block = blocked straight away | warn = warn the employee first, block after warn_limit
+    # alert = allowed, but the admin is alerted on every visit
+    mode: Mapped[str] = mapped_column(String(10), default="block", server_default="block")
+    warn_limit: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+
+class RuleState(Base):
+    """How one rule stands for one device: warnings given, blocked, or allowed by an admin."""
+    __tablename__ = "rule_states"
+    __table_args__ = (UniqueConstraint("device_id", "rule_id", name="uq_rule_state"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
+    rule_id: Mapped[int] = mapped_column(ForeignKey("rules.id", ondelete="CASCADE"), index=True)
+    strikes: Mapped[int] = mapped_column(Integer, default=0)
+    blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    blocked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_violation_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    allowed_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    allow_forever: Mapped[bool] = mapped_column(Boolean, default=False)
+    allowed_by: Mapped[str] = mapped_column(String(200), default="")
+
+
+class AccessRequest(Base):
+    """An employee asks for a blocked site/app to be opened for them."""
+    __tablename__ = "access_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
+    rule_id: Mapped[int] = mapped_column(ForeignKey("rules.id", ondelete="CASCADE"), index=True)
+    target: Mapped[str] = mapped_column(String(300))
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending|approved|denied
+    minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)  # approved for; None = always
+    decided_by: Mapped[str] = mapped_column(String(200), default="")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    delivered: Mapped[bool] = mapped_column(Boolean, default=False)  # employee told the answer
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
 class Command(Base):
@@ -106,6 +144,7 @@ class Alert(Base):
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
     device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
     message: Mapped[str] = mapped_column(String(500))
+    level: Mapped[str] = mapped_column(String(10), default="info", server_default="info")  # info|warning|critical
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 

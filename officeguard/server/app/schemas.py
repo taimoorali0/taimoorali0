@@ -56,6 +56,15 @@ class ActivityItem(BaseModel):
         return to_naive_utc(v)
 
 
+class ViolationIn(BaseModel):
+    rule_id: int
+
+
+class AccessRequestIn(BaseModel):
+    rule_id: int
+    reason: str = Field(default="", max_length=500)
+
+
 class HeartbeatIn(BaseModel):
     current_app: str = Field(default="", max_length=300)
     current_title: str = Field(default="", max_length=2000)
@@ -64,12 +73,19 @@ class HeartbeatIn(BaseModel):
     activities: list[ActivityItem] = Field(default=[], max_length=5000)
     alerts: list[str] = Field(default=[], max_length=100)
     done_commands: list[int] = Field(default=[], max_length=100)
+    violations: list[ViolationIn] = Field(default=[], max_length=100)
+    access_requests: list[AccessRequestIn] = Field(default=[], max_length=20)
+
+
+RuleMode = Literal["block", "warn", "alert"]
 
 
 class RuleIn(BaseModel):
     kind: Literal["site", "app"]
     value: str = Field(min_length=1, max_length=300)
     device_id: int | None = None
+    mode: RuleMode = "block"
+    warn_limit: int = Field(default=1, ge=1, le=5)
 
     @field_validator("value")
     @classmethod
@@ -81,6 +97,21 @@ class RuleIn(BaseModel):
         if not v or not re.fullmatch(r"[a-z0-9._\-]+", v):
             raise ValueError("Enter a domain like facebook.com or an app like steam.exe")
         return v
+
+
+class RulePatch(BaseModel):
+    mode: RuleMode | None = None
+    warn_limit: int | None = Field(default=None, ge=1, le=5)
+
+
+class RestrictionAction(BaseModel):
+    action: Literal["unblock", "allow", "revoke"]
+    minutes: int | None = Field(default=None, ge=1, le=30 * 24 * 60)  # allow: None = always
+
+
+class DecisionIn(BaseModel):
+    approve: bool
+    minutes: int | None = Field(default=None, ge=1, le=30 * 24 * 60)  # None = always
 
 
 class CommandIn(BaseModel):

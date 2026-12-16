@@ -38,7 +38,8 @@ async function api(path, opts = {}) {
   if (r.status === 401) { logout(); throw new Error("Session expired"); }
   const j = await r.json().catch(()=>({})); if (!r.ok) throw new Error(j.detail || "Something went wrong"); return j;
 }
-function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
+function toast(msg){ const n=document.querySelectorAll(".toast").length; if(n>=4) return;
+  const t=document.createElement("div"); t.className="toast"; t.textContent=msg; t.style.bottom=(22+n*52)+"px"; document.body.appendChild(t); setTimeout(()=>t.remove(),n?4000:2600); }
 function toggleTheme(){ const t = document.documentElement.dataset.theme==="dark"?"light":"dark"; document.documentElement.dataset.theme=t; localStorage.setItem("og_theme",t); if(page==="overview") render(); }
 document.documentElement.dataset.theme = localStorage.getItem("og_theme") || (matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");
 
@@ -65,13 +66,14 @@ function buildNav(){
   let html = `<div class="brand"><div class="logo">◆</div>OfficeGuard</div>`;
   PAGES.filter(p=>p.show()).forEach(p=>{
     if(p.group) html += `<div class="navlabel">${p.group}</div>`;
-    html += `<button class="nav ${page===p.id?'on':''}" onclick="go('${p.id}')">${icon(p.id)}${p.label}</button>`;
+    html += `<button class="nav ${page===p.id?'on':''}" data-p="${p.id}" onclick="go('${p.id}')">${icon(p.id)}${p.label}</button>`;
   });
   html += `<div class="who"><div class="avatar">${esc(initials(me.name))}</div><div style="min-width:0;flex:1"><div style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(me.name)}</div><div class="sub">${esc(me.company.name)} · <span style="text-transform:capitalize">${me.role}</span></div></div><button class="icon-btn" style="width:30px;height:30px" title="Log out" onclick="logout()">${icon("logout").replace('<svg','<svg width="15" height="15"')}</button></div>`;
   $("sidebar").innerHTML = html;
-  $("mobileNav").innerHTML = (can.control()?["overview","devices","wall","alerts","settings"]:["overview","devices","alerts","settings"]).map(id=>`<button class="nav ${page===id?'on':''}" onclick="go('${id}')">${icon(id)}${PAGES.find(p=>p.id===id).label}</button>`).join("");
+  $("mobileNav").innerHTML = (can.control()?["overview","devices","wall","alerts","settings"]:["overview","devices","alerts","settings"]).map(id=>`<button class="nav ${page===id?'on':''}" data-p="${id}" onclick="go('${id}')">${icon(id)}${PAGES.find(p=>p.id===id).label}</button>`).join("");
+  updateBadge();
 }
-function go(p){ stopWall(); page=p; history.replaceState(null,"","#"+p); buildNav(); render(); }
+function go(p){ stopWall(); page=p; if(p==="alerts"){ unseen=0; } history.replaceState(null,"","#"+p); buildNav(); render(); }
 async function render(silent){
   const P = PAGES.find(x=>x.id===page) || PAGES[0]; $("pageTitle").textContent = P.label;
   if(!silent) $("page").innerHTML = `<div class="card empty">Loading…</div>`;
@@ -179,6 +181,7 @@ async function openDevice(id){
       <button class="btn ghost" onclick="sendCmd(${d.id},'restart')">Restart</button>
       <button class="btn danger" onclick="sendCmd(${d.id},'shutdown')">Shut down</button></div>`:''}
     ${can.control()?`<div class="card" style="margin-bottom:14px"><h3>Recent commands</h3><div id="cmdHist" style="margin-top:8px"></div></div>`:''}
+    <div class="card" style="margin-bottom:14px"><h3>Website &amp; app rules</h3><div class="sub">Warnings, blocks and exceptions for this person only</div><div id="restr" style="margin-top:8px"></div></div>
     <div class="card" style="margin-bottom:14px"><div class="row"><h3 style="flex:1">Activity</h3>
       <select class="inp" style="width:auto;padding:6px 10px" onchange="loadReport(${d.id},this.value)"><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div><div id="rep"></div></div>
     ${can.admin()?`<div class="card"><h3>Device settings</h3><div class="grid" style="gap:10px;margin-top:10px">
@@ -187,7 +190,37 @@ async function openDevice(id){
       <div class="row"><button class="btn" onclick="saveDevice(${d.id})">Save</button><button class="btn danger" onclick="removeDevice(${d.id})">Remove device</button></div></div></div>`:''}
   </div>`;
   loadReport(id,1);
+  loadRestr(id);
   if(can.control()) loadCommands(id);
+}
+const DURS=`<option value="30">30 min</option><option value="60" selected>1 hour</option><option value="240">4 hours</option><option value="today">Rest of today</option><option value="always">Always</option>`;
+function durMinutes(v){ if(v==="always") return null; if(v==="today"){ const e=new Date(); e.setHours(23,59,0,0); return Math.max(1,Math.round((e-Date.now())/60000)); } return +v; }
+const until = t => { const d=new Date(t+"Z"); return d.toDateString()===new Date().toDateString() ? d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}) : d.toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}); };
+function restrStatus(r){
+  if(r.status==="allowed") return ["ok", r.allow_forever?"Allowed always":"Allowed until "+until(r.allowed_until)];
+  if(r.status==="blocked") return ["bad", r.mode==="warn"?`Blocked after ${r.limit} warning${r.limit>1?"s":""}`:"Blocked"];
+  if(r.status==="warn") return r.strikes?["wrn",`Warned ${r.strikes} of ${r.limit}`]:["",`Warns first (${r.limit})`];
+  return ["","Monitored"];
+}
+async function loadRestr(id){
+  const rows=await api(`/api/devices/${id}/restrictions`).catch(()=>[]); const el=$("restr"); if(!el) return;
+  if(!rows.length){ el.innerHTML=`<div class="sub">No rules yet${can.admin()?' — add them under Policies':''}.</div>`; return; }
+  el.innerHTML=rows.map(r=>{ const [cls,label]=restrStatus(r);
+    let act="";
+    if(can.admin()){
+      if(r.status==="blocked"&&r.mode==="warn") act+=`<button class="btn sm" onclick="restrAct(${id},${r.rule_id},'unblock')">Unblock</button>`;
+      if(r.status==="warn"&&r.strikes) act+=`<button class="btn ghost sm" onclick="restrAct(${id},${r.rule_id},'unblock')">Reset warnings</button>`;
+      if(r.status==="allowed") act+=`<button class="btn ghost sm" onclick="restrAct(${id},${r.rule_id},'revoke')">Remove exception</button>`;
+      else act+=`<select class="inp" id="ad${r.rule_id}" style="width:auto;padding:5px 8px;font-size:13px">${DURS}</select><button class="btn ghost sm" onclick="restrAct(${id},${r.rule_id},'allow')">Allow</button>`;
+    }
+    return `<div class="rrow"><div style="flex:1;min-width:150px"><b>${esc(r.value)}</b><div class="sub">${esc(MODES[r.mode][0])}${r.last_violation_at?` · last opened ${ago(r.last_violation_at)}`:""}${r.allowed_by&&r.status==="allowed"?` · by ${esc(r.allowed_by)}`:""}</div></div>
+      <span class="pill ${cls}"><span class="d"></span>${esc(label)}</span>${act?`<div class="row" style="gap:6px;width:100%;justify-content:flex-end">${act}</div>`:""}</div>`; }).join("");
+}
+async function restrAct(dev, rule, action){
+  const body={action}; if(action==="allow") body.minutes=durMinutes($("ad"+rule).value);
+  try{ await api(`/api/devices/${dev}/restrictions/${rule}`,{method:"POST",body:JSON.stringify(body)});
+    toast({unblock:"Unblocked for this person",allow:"Allowed for this person",revoke:"Exception removed"}[action]+" · applies within 30 s"); loadRestr(dev); }
+  catch(e){ toast(e.message); }
 }
 async function loadCommands(id){
   const rows = await api(`/api/devices/${id}/commands`).catch(()=>[]);
@@ -305,27 +338,88 @@ async function pWall(){
 }
 
 /* ======================= alerts / policies ======================= */
+const LEVELS={critical:["bad","Critical"],warning:["wrn","Warning"],info:["","Info"]};
+let alertFilter="all";
 async function pAlerts(){
-  const as=await api("/api/alerts");
-  $("page").innerHTML=`<div class="card">${as.length?`<table><thead><tr><th>When</th><th>Device</th><th>Event</th></tr></thead><tbody>${as.map(a=>`<tr><td class="sub" style="white-space:nowrap">${ago(a.created_at)}</td><td><b>${esc(a.device)}</b></td><td>${esc(a.message)}</td></tr>`).join("")}</tbody></table>`:`<div class="empty">All clear — no alerts.</div>`}</div>`;
+  const [as,reqs]=await Promise.all([api("/api/alerts?limit=200"),api("/api/access-requests").catch(()=>[])]);
+  if(page!=="alerts") return;
+  unseen=0; pendingReqs=reqs.length; updateBadge();
+  const shown=as.filter(a=>alertFilter==="all"||a.level===alertFilter);
+  const req=r=>`<div class="rrow"><div style="flex:1;min-width:180px"><b>${esc(r.device)}</b> wants to open <b>${esc(r.target)}</b><div class="sub">${r.reason?`“${esc(r.reason)}” · `:""}${ago(r.created_at)}</div></div>
+    ${can.admin()?`<div class="row" style="gap:6px"><select class="inp" id="dur${r.id}" style="width:auto;padding:6px 8px">${DURS}</select><button class="btn sm" onclick="decide(${r.id},true)">Approve</button><button class="btn danger sm" onclick="decide(${r.id},false)">Deny</button></div>`:`<span class="sub">Waiting for an admin</span>`}</div>`;
+  $("page").innerHTML=`${reqs.length?`<div class="card" style="margin-bottom:16px;border-color:var(--warn)"><h3>Access requests · ${reqs.length}</h3><div class="sub">Approving opens it for that person only, for the time you choose.</div><div style="margin-top:8px">${reqs.map(req).join("")}</div></div>`:""}
+  <div class="card"><div class="row" style="margin-bottom:10px"><h3 style="flex:1">Alerts</h3><div class="tabs">${[["all","All"],["critical","Critical"],["warning","Warnings"]].map(([k,l])=>`<button class="${alertFilter===k?"on":""}" onclick="alertFilter='${k}';render(true)">${l}</button>`).join("")}</div></div>
+  ${shown.length?`<table><thead><tr><th>When</th><th>Device</th><th>Event</th></tr></thead><tbody>${shown.map(a=>{const [c,l]=LEVELS[a.level]||LEVELS.info; return `<tr><td class="sub" style="white-space:nowrap">${ago(a.created_at)}</td><td><b>${esc(a.device)}</b></td><td><span class="pill ${c}" style="margin-right:8px"><span class="d"></span>${l}</span>${esc(a.message)}</td></tr>`;}).join("")}</tbody></table>`:`<div class="empty">All clear — no alerts.</div>`}</div>`;
 }
+async function decide(id, approve){
+  const minutes = approve ? durMinutes($("dur"+id).value) : null;
+  try{ await api(`/api/access-requests/${id}`,{method:"POST",body:JSON.stringify({approve,minutes})}); toast(approve?"Approved · the employee will be told":"Denied · the employee will be told"); render(true); }
+  catch(e){ toast(e.message); }
+}
+
+const MODES={warn:["Warn first, then block","wrn"],block:["Block immediately","bad"],alert:["Allow, but alert me","ok"]};
 const PRESETS={"Social media":["facebook.com","instagram.com","tiktok.com","x.com","snapchat.com"],"Video & streaming":["youtube.com","netflix.com","twitch.tv"],"Gaming":["steam.exe","epicgameslauncher.exe","roblox.com"]};
 async function pPolicies(){
   const rs=await api("/api/rules");
-  const sites=rs.filter(r=>r.kind==="site"), apps=rs.filter(r=>r.kind==="app");
-  const chip=r=>`<span class="pill" style="padding:6px 8px 6px 12px;font-size:13px">${esc(r.value)}<button class="icon-btn" style="width:22px;height:22px;border:0;background:none" onclick="delRule(${r.id})">✕</button></span>`;
-  $("page").innerHTML=`<div class="card" style="margin-bottom:16px"><h3>Block a website or app</h3><div class="sub" style="margin-bottom:12px">Applies to every device. Websites are blocked in all browsers; blocked apps close as soon as they open.</div>
+  if(!devicesCache.length) devicesCache=await api("/api/devices").catch(()=>[]);
+  if(page!=="policies") return;
+  const devName=id=>{ const d=devicesCache.find(x=>x.id===id); return d?(d.employee_name||d.hostname):"one device"; };
+  const modeSel=(r)=>`<select class="inp" style="width:auto;padding:6px 10px" onchange="patchRule(${r.id},{mode:this.value})">${Object.entries(MODES).map(([k,[l]])=>`<option value="${k}" ${r.mode===k?"selected":""}>${l}</option>`).join("")}</select>`;
+  const limSel=(r)=>r.mode==="warn"?`<select class="inp" style="width:auto;padding:6px 10px" onchange="patchRule(${r.id},{warn_limit:+this.value})">${[1,2,3,4,5].map(n=>`<option value="${n}" ${r.warn_limit===n?"selected":""}>${n} warning${n>1?"s":""}</option>`).join("")}</select>`:`<span class="sub">—</span>`;
+  $("page").innerHTML=`<div class="card" style="margin-bottom:16px"><h3>Add a website or app rule</h3><div class="sub" style="margin-bottom:12px">Choose what happens when someone opens it.</div>
     <div class="row"><select class="inp" id="rKind" style="width:auto"><option value="site">Website</option><option value="app">App (.exe)</option></select>
-    <input class="inp" id="rVal" style="flex:1;min-width:200px" placeholder="e.g. facebook.com or steam.exe" onkeydown="if(event.key==='Enter')addRule()"><button class="btn" onclick="addRule()">Block</button></div>
+    <input class="inp" id="rVal" style="flex:1;min-width:200px" placeholder="e.g. youtube.com or steam.exe" onkeydown="if(event.key==='Enter')addRule()">
+    <select class="inp" id="rMode" style="width:auto" onchange="$('rLim').classList.toggle('hidden',this.value!=='warn')">${Object.entries(MODES).map(([k,[l]])=>`<option value="${k}">${l}</option>`).join("")}</select>
+    <select class="inp" id="rLim" style="width:auto">${[1,2,3,4,5].map(n=>`<option value="${n}">${n} warning${n>1?"s":""} first</option>`).join("")}</select>
+    <button class="btn" onclick="addRule()">Add rule</button></div>
     <div class="row" style="margin-top:12px"><span class="sub">Quick presets:</span>${Object.keys(PRESETS).map(p=>`<button class="btn ghost sm" onclick="addPreset('${p}')">+ ${p}</button>`).join("")}</div></div>
-    <div class="grid half"><div class="card"><h3>Blocked websites · ${sites.length}</h3><div class="row" style="margin-top:12px">${sites.map(chip).join("")||'<span class="sub">None</span>'}</div></div>
-    <div class="card"><h3>Blocked apps · ${apps.length}</h3><div class="row" style="margin-top:12px">${apps.map(chip).join("")||'<span class="sub">None</span>'}</div></div></div>`;
+    <div class="card" style="margin-bottom:16px"><h3>How “warn first, then block” works</h3><div class="steps">
+      <div><span class="pill wrn"><span class="d"></span>1st visit</span><p>The employee sees a warning pop-up. You get a <b>warning</b> alert.</p></div>
+      <div><span class="pill bad"><span class="d"></span>Next visit</span><p>Opening it again (or staying on it) blocks it <b>on that computer only</b> and closes the tab. You get a <b>critical</b> alert.</p></div>
+      <div><span class="pill ok"><span class="d"></span>Only you unblock</span><p>Only owners/admins can unblock it or allow it for a while — on the person’s device page, or by approving their access request in Alerts.</p></div></div></div>
+    <div class="card"><h3>Rules · ${rs.length}</h3>${rs.length?`<table style="margin-top:8px"><thead><tr><th>Website / app</th><th>When opened</th><th>Warnings</th><th></th></tr></thead><tbody>${rs.map(r=>`<tr><td><b>${esc(r.value)}</b><div class="sub">${r.kind==="app"?"App":"Website"} · ${r.device_id?esc(devName(r.device_id))+" only":"All devices"}</div></td><td>${modeSel(r)}</td><td>${limSel(r)}</td><td style="text-align:right"><button class="icon-btn" title="Remove rule" onclick="delRule(${r.id})">✕</button></td></tr>`).join("")}</tbody></table>`:`<div class="empty">No rules yet.</div>`}</div>`;
 }
-async function addRule(){ const v=$("rVal").value.trim(); if(!v) return; try{ await api("/api/rules",{method:"POST",body:JSON.stringify({kind:$("rKind").value,value:v})}); toast("Blocked "+v); render(); }catch(e){ toast(e.message); } }
+const ruleBody=(kind,value)=>JSON.stringify({kind,value,mode:$("rMode").value,warn_limit:+$("rLim").value});
+async function addRule(){ const v=$("rVal").value.trim(); if(!v) return; try{ await api("/api/rules",{method:"POST",body:ruleBody($("rKind").value,v)}); toast(MODES[$("rMode").value][0]+": "+v); render(); }catch(e){ toast(e.message); } }
 async function addPreset(p){ const have=new Set((await api("/api/rules")).map(r=>r.value));
-  for(const v of PRESETS[p]) if(!have.has(v)) await api("/api/rules",{method:"POST",body:JSON.stringify({kind:v.endsWith(".exe")?"app":"site",value:v})});
-  toast(p+" blocked"); render(); }
-async function delRule(id){ await api("/api/rules/"+id,{method:"DELETE"}); toast("Unblocked"); render(); }
+  for(const v of PRESETS[p]) if(!have.has(v)) await api("/api/rules",{method:"POST",body:ruleBody(v.endsWith(".exe")?"app":"site",v)});
+  toast(p+" added"); render(); }
+async function patchRule(id,body){ try{ await api("/api/rules/"+id,{method:"PATCH",body:JSON.stringify(body)}); toast("Rule updated · applies within 30 s"); render(true); }catch(e){ toast(e.message); } }
+async function delRule(id){ if(!await confirmBox("Remove this rule?","It stops applying on every device, and warnings/exceptions for it are cleared.","Remove")) return; await api("/api/rules/"+id,{method:"DELETE"}); toast("Rule removed"); render(); }
+
+/* ======================= live alert notifications ======================= */
+let lastAlertId=0, unseen=0, pendingReqs=0, pollTimer=null;
+function updateBadge(){
+  const n=unseen+pendingReqs;
+  document.querySelectorAll('.nav[data-p="alerts"]').forEach(b=>{ let x=b.querySelector(".nb"); if(!n){ x&&x.remove(); return; } if(!x){ x=document.createElement("span"); x.className="nb"; b.appendChild(x); } x.textContent=n>99?"99+":n; });
+}
+function notify(a){
+  toast(`${a.level==="critical"?"⛔":"⚠"} ${a.device}: ${a.message}`);
+  if(!("Notification" in window) || Notification.permission!=="granted") return;
+  const opts={body:a.message, tag:"og-alert-"+a.id, icon:"assets/icons/icon-192.png", badge:"assets/icons/icon-192.png"};
+  const title=`OfficeGuard · ${a.device}`;
+  (navigator.serviceWorker ? navigator.serviceWorker.ready.then(r=>r.showNotification(title,opts)) : Promise.reject()).catch(()=>{ try{ new Notification(title,opts); }catch{} });
+}
+async function pollAlerts(){
+  if(!token||!me) return;
+  try{
+    const [news,reqs]=await Promise.all([api(`/api/alerts?after_id=${lastAlertId}&limit=50`),api("/api/access-requests").catch(()=>[])]);
+    pendingReqs=reqs.length;
+    if(news.length){
+      const fresh=lastAlertId?news.filter(a=>a.level!=="info"):[];  // first visit on this browser: don't pop old alerts
+      lastAlertId=Math.max(lastAlertId,...news.map(a=>a.id)); localStorage.setItem("og_last_alert_"+me.company.id,lastAlertId);
+      if(page==="alerts"&&!$("layer").innerHTML) render(true); else unseen+=fresh.length;
+      fresh.slice(0,3).reverse().forEach(notify);
+    }
+    updateBadge();
+  }catch{}
+}
+function startPolling(){ lastAlertId=+localStorage.getItem("og_last_alert_"+me.company.id)||0; unseen=0; if(pollTimer) return; pollAlerts(); pollTimer=setInterval(()=>{ if(!document.hidden||window.Notification?.permission==="granted") pollAlerts(); },15000); }
+async function enableNotifs(){
+  if(!("Notification" in window)) return toast("This browser can't show notifications. On iPhone, add OfficeGuard to the Home Screen first.");
+  const p=await Notification.requestPermission();
+  toast(p==="granted"?"Notifications on for this device":"Notifications are blocked in this browser's settings"); render(true);
+}
 
 /* ======================= teams / users / audit ======================= */
 async function pTeams(){
@@ -394,6 +488,11 @@ async function pSettings(){
   <div class="card"><h3>Your account</h3><div class="sub">${esc(me.email)} · <span class="role ${me.role}">${me.role}</span></div>
     <div class="grid" style="gap:10px;margin-top:14px"><input class="inp" type="password" id="pwCur" placeholder="Current password"><input class="inp" type="password" id="pwNew" placeholder="New password (8+ chars, letters & numbers)">
     <div class="row"><button class="btn" onclick="changePw()">Change password</button><button class="btn ghost" onclick="toggleTheme()">Toggle dark / light</button><button class="btn ghost" onclick="logoutAll()">Sign out everywhere</button><button class="btn ghost" onclick="logout()">Log out</button></div></div></div>
+  <div class="card"><h3>Alert notifications</h3><div class="sub" style="margin:6px 0 12px">Get a pop-up on this computer or phone when someone opens a blocked site or asks for access — while OfficeGuard is open (it can stay in the background).</div>
+    ${!("Notification" in window)?`<div class="sub">Not supported in this browser. On iPhone, first add OfficeGuard to the Home Screen and open it from there.</div>`
+      :Notification.permission==="granted"?`<span class="pill ok"><span class="d"></span>On for this device</span>`
+      :Notification.permission==="denied"?`<span class="pill bad"><span class="d"></span>Blocked — allow notifications for this site in the browser settings</span>`
+      :`<button class="btn" id="notifBtn" onclick="enableNotifs()">Turn on notifications</button>`}</div>
   </div>`;
 }
 async function rotateTok(){ if(!await confirmBox("Generate a new enrollment token?","New installs will need the new token. Laptops already installed keep working.","Generate")) return;
@@ -428,7 +527,7 @@ async function start(){
   $("authView").classList.add("hidden"); $("appView").classList.remove("hidden");
   if(me.must_change_password) forcePasswordChange();
   const h=location.hash.slice(1); page = PAGES.find(p=>p.id===h&&p.show()) ? h : "overview";
-  buildNav(); render();
+  buildNav(); render(); startPolling();
 }
 setInterval(()=>{ if(token&&me&&!$("layer").innerHTML&&["overview","devices"].includes(page)&&!document.hidden){
   if(page==="devices") api("/api/devices").then(d=>{devicesCache=d;drawDevices();}).catch(()=>{}); else render(true); } },20000);

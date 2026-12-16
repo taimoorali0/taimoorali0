@@ -81,6 +81,9 @@ def test_full_flow(server, tmp_path, monkeypatch):
     cfg = Config(server=server, enroll_token=enroll, employee_name="Sara E2E", interval_seconds=5)
     state = State(tmp_path / "state.json")
     agent = Agent(cfg, state, ServerClient(server))
+    dialogs, messages = [], []
+    agent.show_dialog = lambda ev, on_request: dialogs.append((ev, on_request))
+    agent.show_message = messages.append
     agent.ensure_enrolled()
     assert state.get("agent_key")
     assert agent.sync()  # startup sync (as Agent.run does) loads the block list
@@ -95,7 +98,8 @@ def test_full_flow(server, tmp_path, monkeypatch):
     assert dev["online"] and dev["employee_name"] == "Sara E2E" and dev["current_app"] == "chrome.exe"
     rep = s.get(f"{server}/api/devices/{dev['id']}/report", headers=H).json()
     assert rep["active_seconds"] == 10 and rep["sites"][0]["name"] == "youtube.com"
-    assert "blocked site youtube.com" in s.get(server + "/api/alerts", headers=H).json()[0]["message"]
+    assert "Tried to open blocked youtube.com" in s.get(server + "/api/alerts", headers=H).json()[0]["message"]
+    assert dialogs[-1][0].kind == "blocked"                         # employee was told
 
     # 2. remote command round trip
     s.post(f"{server}/api/devices/{dev['id']}/commands", headers=H, json={"action": "lock"})
@@ -110,7 +114,35 @@ def test_full_flow(server, tmp_path, monkeypatch):
     agent.sync()
     assert "youtube.com" not in hosts.read_text()
 
-    # 4. live screen + recording with REAL screen capture
+    # 4. warn first, block on the 2nd visit, employee asks, admin approves for this person
+    clock = [10_000.0]
+    agent.restr.clock = lambda: clock[0]
+    s.post(server + "/api/rules", headers=H, json={"kind": "site", "value": "facebook.com", "mode": "warn",
+                                                    "warn_limit": 1})
+    agent.sync()
+    agent.tick("chrome.exe", "Facebook - Google Chrome", 0)
+    assert dialogs[-1][0].kind == "warn" and "facebook.com" not in hosts.read_text()
+    agent.sync()
+    al = s.get(server + "/api/alerts", headers=H).json()[0]
+    assert al["level"] == "warning" and "Warning 1 of 1: opened facebook.com" in al["message"]
+    clock[0] += 600  # comes back later
+    agent.tick("chrome.exe", "Facebook - Google Chrome", 0)
+    assert dialogs[-1][0].kind == "blocked"
+    assert "0.0.0.0 facebook.com" in hosts.read_text()              # blocked at once, before any sync
+    agent.sync()
+    assert "0.0.0.0 facebook.com" in hosts.read_text()              # ...and the server agrees
+    al = s.get(server + "/api/alerts", headers=H).json()[0]
+    assert al["level"] == "critical" and "now BLOCKED" in al["message"]
+    dialogs[-1][1]("Client page needs updating")                    # employee presses "Request access"
+    agent.sync()
+    req = s.get(server + "/api/access-requests", headers=H).json()[0]
+    assert req["reason"] == "Client page needs updating" and req["device"] == "Sara E2E"
+    s.post(f"{server}/api/access-requests/{req['id']}", headers=H, json={"approve": True, "minutes": 60})
+    agent.sync()
+    assert "facebook.com" not in hosts.read_text()                  # open for Sara only
+    assert messages == ["Your request was approved: facebook.com is open for you (1 hour)."]
+
+    # 5. live screen + recording with REAL screen capture
     if not can_capture():
         pytest.skip("no display for screen capture")
     worker = ScreenWorker(agent.client)

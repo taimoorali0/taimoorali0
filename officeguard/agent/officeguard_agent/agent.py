@@ -8,9 +8,10 @@ import time
 from pathlib import Path
 
 from . import enforce, winapi
-from .activity import Tracker, matches_blocked
+from .activity import BROWSERS, Tracker, matches_blocked
 from .client import AuthError, ServerClient
 from .config import Config, State, data_dir
+from .policy import Restrictions
 
 log = logging.getLogger("officeguard.agent")
 MAX_BUFFER = 20_000  # segments kept while offline (~several days)
@@ -56,6 +57,12 @@ class Agent:
         self.done_commands: list[int] = []
         self.blocked_sites: list[str] = self.state.get("blocked_sites", [])
         self.blocked_apps: set[str] = set(self.state.get("blocked_apps", []))
+        self.restr = Restrictions(self.state.get("restrictions", []))
+        self.hosts_sites: list[str] = self.blocked_sites
+        # employee-facing pop-ups (replaced in tests)
+        from . import ui
+        self.show_dialog = ui.policy_dialog
+        self.show_message = ui.show_message
         self.last_sync = 0.0
         self.failures = 0
         self.stop = threading.Event()
@@ -76,18 +83,47 @@ class Agent:
     # ---------- one sampling tick ----------
     def tick(self, app: str, title: str, idle: int):
         seg = self.tracker.sample(app, title, idle, self.cfg.interval_seconds)
-        if matches_blocked(seg.domain, self.blocked_sites):
-            self.alerts.append(f"Tried to open blocked site {seg.domain}")
-        for name in enforce.kill_blocked_apps(self.blocked_apps):
+        if not self.restr.items and matches_blocked(seg.domain, self.blocked_sites):
+            self.alerts.append(f"Tried to open blocked site {seg.domain}")  # older server: no restrictions list
+        if not seg.idle:  # idle = nobody at the computer
+            for ev in self.restr.check(app, seg.domain):
+                self.handle(ev, app, title)
+        for name in enforce.kill_blocked_apps(self.blocked_apps | self.restr.blocked_values("app")):
             self.alerts.append(f"Blocked app closed: {name}")
+
+    def handle(self, ev, app: str, title: str):
+        """Act on a warn / block decision straight away."""
+        r = ev.rule
+        if ev.kind in ("blocked", "close"):
+            if r["kind"] == "site":
+                self.update_hosts()
+                if app in BROWSERS:
+                    winapi.close_tab(title)  # stop the page that is already open
+        if ev.kind in ("warn", "blocked"):
+            log.info("%s: %s (%s)", ev.kind, r["value"], ev.strikes)
+            self.show_dialog(ev, lambda reason, rid=r["rule_id"]: self.request_access(rid, reason))
+            self.last_sync = 0  # tell the server soon
+
+    def request_access(self, rule_id: int, reason: str):
+        self.restr.request_access(rule_id, reason)
+        self.last_sync = 0
+
+    def update_hosts(self):
+        sites = sorted(set(self.blocked_sites) | self.restr.blocked_values("site"))
+        if sites != self.hosts_sites or not self.state.get("hosts_applied"):
+            if enforce.apply_site_blocks(sites):
+                self.state.set(hosts_applied=True)
+                self.hosts_sites = sites
 
     # ---------- sync with server ----------
     def sync(self, app: str = "", title: str = "", idle: int = 0) -> bool:
         self.buffer.add([s.to_json() for s in self.tracker.collect()])
         batch = self.buffer.take()
+        violations, requests = self.restr.violations[:100], self.restr.requests[:20]
         payload = {"current_app": app, "current_title": title[:500], "idle_seconds": idle,
                    "activities": batch, "alerts": list(dict.fromkeys(self.alerts))[:50],
-                   "done_commands": self.done_commands[:100]}
+                   "done_commands": self.done_commands[:100],
+                   "violations": [{"rule_id": v} for v in violations], "access_requests": requests}
         try:
             resp = self.client.heartbeat(payload)
         except AuthError:
@@ -105,7 +141,10 @@ class Agent:
         self.buffer.ack(len(batch))
         self.buffer.save()
         self.alerts, self.done_commands = [], self.done_commands[100:]
+        self.restr.sent(len(violations), len(requests))
         self.apply_policy(resp)
+        for n in resp.get("notices", []):
+            self.show_message(n)
         for c in resp.get("commands", []):
             try:
                 if enforce.run_command(c):
@@ -116,11 +155,14 @@ class Agent:
 
     def apply_policy(self, resp: dict):
         sites, apps = resp.get("blocked_sites", []), set(resp.get("blocked_apps", []))
-        if sites != self.blocked_sites or not self.state.get("hosts_applied"):
-            if enforce.apply_site_blocks(sites):
-                self.state.set(hosts_applied=True)
+        items = resp.get("restrictions", [])
+        self.restr.update(items)  # the server's answer replaces local decisions
+        if items != self.state.get("restrictions"):
+            self.state.set(restrictions=items)
+        if sites != self.blocked_sites:
             self.blocked_sites = sites
             self.state.set(blocked_sites=sites)
+        self.update_hosts()
         if apps != self.blocked_apps:
             self.blocked_apps = apps
             self.state.set(blocked_apps=sorted(apps))
