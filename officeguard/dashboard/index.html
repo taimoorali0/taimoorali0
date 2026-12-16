@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="OfficeGuard">
 <meta name="description" content="OfficeGuard - device monitoring dashboard">
-<meta name="theme-color" content="#0b0d12">
+<meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
@@ -49,6 +49,7 @@
     <div class="top">
       <h1 id="pageTitle">Overview</h1>
       <div class="search" onclick="openCmdk()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search devices, pages…</span><span class="kbd">Ctrl K</span></div>
+      <button class="icon-btn bell" id="bellBtn" title="Notifications" aria-label="Notifications" onclick="toggleNotifs()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="cnt hidden" id="bellCnt"></span></button>
       <button class="icon-btn" title="Toggle theme" onclick="toggleTheme()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     </div>
     <div id="page"></div>

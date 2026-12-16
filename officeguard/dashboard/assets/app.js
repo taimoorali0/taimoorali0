@@ -38,10 +38,22 @@ async function api(path, opts = {}) {
   if (r.status === 401) { logout(); throw new Error("Session expired"); }
   const j = await r.json().catch(()=>({})); if (!r.ok) throw new Error(j.detail || "Something went wrong"); return j;
 }
-function toast(msg){ const n=document.querySelectorAll(".toast").length; if(n>=4) return;
-  const t=document.createElement("div"); t.className="toast"; t.textContent=msg; t.style.bottom=(22+n*52)+"px"; document.body.appendChild(t); setTimeout(()=>t.remove(),n?4000:2600); }
+const NICON={success:"✓",info:"i",warning:"!",critical:"⛔",request:"✋"};
+function toast(msg, o={}){
+  let box=$("toasts"); if(!box){ box=document.createElement("div"); box.id="toasts"; box.setAttribute("aria-live","polite"); document.body.appendChild(box); }
+  while(box.children.length>=4) box.firstElementChild.remove();
+  const level=o.level||"success", ms=o.ms||(level==="critical"||o.title?6000:3200);
+  const t=document.createElement("div"); t.className=`ntf ${level}${o.onclick?" click":""}${o.title?"":" one"}`; t.setAttribute("role","status");
+  t.innerHTML=`<div class="ic">${NICON[level]||"i"}</div><div style="min-width:0;flex:1">${o.title?`<div class="tt">${esc(o.title)}</div><div class="bd">${esc(msg)}</div>`:`<div class="tt" style="font-weight:550">${esc(msg)}</div>`}</div><button class="x" aria-label="Dismiss">✕</button><div class="pg" style="animation-duration:${ms}ms"></div>`;
+  const close=()=>{ if(t.classList.contains("out")) return; t.classList.add("out"); setTimeout(()=>t.remove(),250); };
+  t.querySelector(".x").onclick=e=>{ e.stopPropagation(); close(); };
+  if(o.onclick) t.onclick=()=>{ o.onclick(); close(); };
+  let timer=setTimeout(close,ms); t.onmouseenter=()=>{ clearTimeout(timer); t.querySelector(".pg").style.animationPlayState="paused"; };
+  t.onmouseleave=()=>{ timer=setTimeout(close,1500); };
+  box.appendChild(t); return t;
+}
 function toggleTheme(){ const t = document.documentElement.dataset.theme==="dark"?"light":"dark"; document.documentElement.dataset.theme=t; localStorage.setItem("og_theme",t); if(page==="overview") render(); }
-document.documentElement.dataset.theme = localStorage.getItem("og_theme") || (matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");
+document.documentElement.dataset.theme = localStorage.getItem("og_theme") || "dark";
 
 /* ======================= auth ======================= */
 function toggleSignup(){ signup=!signup; $("signupFields").classList.toggle("hidden",!signup);
@@ -59,7 +71,7 @@ async function doAuth(){
     token = j.token || j.access_token; localStorage.setItem("og_token", token); start();
   } catch(e){ $("authErr").textContent = e.message; }
 }
-function logout(){ localStorage.removeItem("og_token"); token=null; closeLayer(); $("appView").classList.add("hidden"); $("authView").classList.remove("hidden"); }
+function logout(){ localStorage.removeItem("og_token"); token=null; closeLayer(); closeNotifs(); clearInterval(pollTimer); pollTimer=null; $("toasts")?.remove(); $("appView").classList.add("hidden"); $("authView").classList.remove("hidden"); }
 
 /* ======================= navigation ======================= */
 function buildNav(){
@@ -73,7 +85,7 @@ function buildNav(){
   $("mobileNav").innerHTML = (can.control()?["overview","devices","wall","alerts","settings"]:["overview","devices","alerts","settings"]).map(id=>`<button class="nav ${page===id?'on':''}" data-p="${id}" onclick="go('${id}')">${icon(id)}${PAGES.find(p=>p.id===id).label}</button>`).join("");
   updateBadge();
 }
-function go(p){ stopWall(); page=p; if(p==="alerts"){ unseen=0; } history.replaceState(null,"","#"+p); buildNav(); render(); }
+function go(p){ stopWall(); closeNotifs(); page=p; history.replaceState(null,"","#"+p); buildNav(); render(); }
 async function render(silent){
   const P = PAGES.find(x=>x.id===page) || PAGES[0]; $("pageTitle").textContent = P.label;
   if(!silent) $("page").innerHTML = `<div class="card empty">Loading…</div>`;
@@ -113,10 +125,10 @@ async function pOverview(){
 function hourChart(h){
   const el=$("hourChart"); const W=Math.max(300,el.clientWidth),H=190,pl=40,pb=22,pt=10,mx=Math.max(3600/4,...h), bw=(W-pl)/24;
   const ticks=[0,mx/2,mx];
-  let s=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`;
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs><linearGradient id="gbar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#facc15"/><stop offset=".55" stop-color="#22c55e"/><stop offset="1" stop-color="#16a34a" stop-opacity=".8"/></linearGradient></defs>`;
   ticks.forEach(t=>{const y=pt+(H-pt-pb)*(1-t/mx); s+=`<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${pl-6}" y="${y+4}" font-size="10" text-anchor="end" fill="var(--mute)">${fmt(t)}</text>`;});
   h.forEach((v,i)=>{const bh=(H-pt-pb)*(v/mx), x=pl+i*bw+2, y=H-pb-bh;
-    if(v>0) s+=`<path d="M${x},${H-pb} V${y+Math.min(4,bh)} q0,-4 4,-4 h${bw-12} q4,0 4,4 V${H-pb} Z" fill="var(--acc)"/>`;
+    if(v>0) s+=`<path d="M${x},${H-pb} V${y+Math.min(4,bh)} q0,-4 4,-4 h${bw-12} q4,0 4,4 V${H-pb} Z" fill="url(#gbar)"/>`;
     s+=`<rect x="${pl+i*bw}" y="${pt}" width="${bw}" height="${H-pt-pb}" fill="transparent" data-i="${i}"/>`;
     if(i%(W<500?6:3)===0) s+=`<text x="${pl+i*bw+bw/2}" y="${H-6}" font-size="10" text-anchor="middle" fill="var(--mute)">${String(i).padStart(2,"0")}</text>`;});
   s+=`</svg><div class="tip" id="htip"></div>`;
@@ -165,7 +177,7 @@ function stopTimers(){ clearInterval(liveTimer); clearInterval(playTimer); liveT
 async function openDevice(id){
   if(!devicesCache.length || !devicesCache.find(d=>d.id===id)) devicesCache = await api("/api/devices");
   if(!teamsCache.length) await loadTeams();
-  const d = devicesCache.find(x=>x.id===id); if(!d) return toast("Device not found");
+  const d = devicesCache.find(x=>x.id===id); if(!d) return toast("Device not found",{level:"warning"});
   const [k,l]=devStatus(d);
   $("layer").innerHTML = `<div class="scrim" onclick="closeLayer()"></div><div class="drawer">
     <div class="row" style="flex-wrap:nowrap;margin-bottom:18px"><div class="avatar" style="width:44px;height:44px;font-size:15px;background:linear-gradient(135deg,var(--acc),var(--acc2))">${esc(initials(d.employee_name||d.hostname))}</div>
@@ -220,7 +232,7 @@ async function restrAct(dev, rule, action){
   const body={action}; if(action==="allow") body.minutes=durMinutes($("ad"+rule).value);
   try{ await api(`/api/devices/${dev}/restrictions/${rule}`,{method:"POST",body:JSON.stringify(body)});
     toast({unblock:"Unblocked for this person",allow:"Allowed for this person",revoke:"Exception removed"}[action]+" · applies within 30 s"); loadRestr(dev); }
-  catch(e){ toast(e.message); }
+  catch(e){ toast(e.message,{level:"critical",title:"Couldn't do that"}); }
 }
 async function loadCommands(id){
   const rows = await api(`/api/devices/${id}/commands`).catch(()=>[]);
@@ -245,7 +257,7 @@ async function sendCmd(id, action){
   let payload="";
   if(action==="message"){ payload = await promptBox("Send a message","It will pop up on the employee's screen."); if(!payload) return; }
   else if(!await confirmBox(`${action[0].toUpperCase()+action.slice(1)} this device?`, action==="lock"?"The user will need to sign in again.":"The user gets a 30-second warning first.", action[0].toUpperCase()+action.slice(1))) return;
-  try{ await api(`/api/devices/${id}/commands`,{method:"POST",body:JSON.stringify({action,payload})}); toast("Sent · runs within ~30 seconds"); loadCommands(id); }catch(e){ toast(e.message); }
+  try{ await api(`/api/devices/${id}/commands`,{method:"POST",body:JSON.stringify({action,payload})}); toast("Sent · runs within ~30 seconds"); loadCommands(id); }catch(e){ toast(e.message,{level:"critical",title:"Couldn't do that"}); }
 }
 
 /* ---- dialogs ---- */
@@ -343,7 +355,7 @@ let alertFilter="all";
 async function pAlerts(){
   const [as,reqs]=await Promise.all([api("/api/alerts?limit=200"),api("/api/access-requests").catch(()=>[])]);
   if(page!=="alerts") return;
-  unseen=0; pendingReqs=reqs.length; updateBadge();
+  pendingList=reqs; if(as.length){ recentAlerts=[...as.slice(0,60)]; lastAlertId=Math.max(lastAlertId,as[0].id); } markRead();
   const shown=as.filter(a=>alertFilter==="all"||a.level===alertFilter);
   const req=r=>`<div class="rrow"><div style="flex:1;min-width:180px"><b>${esc(r.device)}</b> wants to open <b>${esc(r.target)}</b><div class="sub">${r.reason?`“${esc(r.reason)}” · `:""}${ago(r.created_at)}</div></div>
     ${can.admin()?`<div class="row" style="gap:6px"><select class="inp" id="dur${r.id}" style="width:auto;padding:6px 8px">${DURS}</select><button class="btn sm" onclick="decide(${r.id},true)">Approve</button><button class="btn danger sm" onclick="decide(${r.id},false)">Deny</button></div>`:`<span class="sub">Waiting for an admin</span>`}</div>`;
@@ -353,8 +365,9 @@ async function pAlerts(){
 }
 async function decide(id, approve){
   const minutes = approve ? durMinutes($("dur"+id).value) : null;
-  try{ await api(`/api/access-requests/${id}`,{method:"POST",body:JSON.stringify({approve,minutes})}); toast(approve?"Approved · the employee will be told":"Denied · the employee will be told"); render(true); }
-  catch(e){ toast(e.message); }
+  try{ await api(`/api/access-requests/${id}`,{method:"POST",body:JSON.stringify({approve,minutes})}); pendingList=pendingList.filter(r=>r.id!==id); updateBadge();
+    toast(approve?"Approved · the employee will be told":"Denied · the employee will be told",{level:approve?"success":"info"}); render(true); }
+  catch(e){ toast(e.message,{level:"critical",title:"Couldn't do that"}); }
 }
 
 const MODES={warn:["Warn first, then block","wrn"],block:["Block immediately","bad"],alert:["Allow, but alert me","ok"]};
@@ -380,45 +393,89 @@ async function pPolicies(){
     <div class="card"><h3>Rules · ${rs.length}</h3>${rs.length?`<table style="margin-top:8px"><thead><tr><th>Website / app</th><th>When opened</th><th>Warnings</th><th></th></tr></thead><tbody>${rs.map(r=>`<tr><td><b>${esc(r.value)}</b><div class="sub">${r.kind==="app"?"App":"Website"} · ${r.device_id?esc(devName(r.device_id))+" only":"All devices"}</div></td><td>${modeSel(r)}</td><td>${limSel(r)}</td><td style="text-align:right"><button class="icon-btn" title="Remove rule" onclick="delRule(${r.id})">✕</button></td></tr>`).join("")}</tbody></table>`:`<div class="empty">No rules yet.</div>`}</div>`;
 }
 const ruleBody=(kind,value)=>JSON.stringify({kind,value,mode:$("rMode").value,warn_limit:+$("rLim").value});
-async function addRule(){ const v=$("rVal").value.trim(); if(!v) return; try{ await api("/api/rules",{method:"POST",body:ruleBody($("rKind").value,v)}); toast(MODES[$("rMode").value][0]+": "+v); render(); }catch(e){ toast(e.message); } }
+async function addRule(){ const v=$("rVal").value.trim(); if(!v) return; try{ await api("/api/rules",{method:"POST",body:ruleBody($("rKind").value,v)}); toast(MODES[$("rMode").value][0]+": "+v); render(); }catch(e){ toast(e.message,{level:"critical",title:"Couldn't do that"}); } }
 async function addPreset(p){ const have=new Set((await api("/api/rules")).map(r=>r.value));
   for(const v of PRESETS[p]) if(!have.has(v)) await api("/api/rules",{method:"POST",body:ruleBody(v.endsWith(".exe")?"app":"site",v)});
   toast(p+" added"); render(); }
-async function patchRule(id,body){ try{ await api("/api/rules/"+id,{method:"PATCH",body:JSON.stringify(body)}); toast("Rule updated · applies within 30 s"); render(true); }catch(e){ toast(e.message); } }
+async function patchRule(id,body){ try{ await api("/api/rules/"+id,{method:"PATCH",body:JSON.stringify(body)}); toast("Rule updated · applies within 30 s"); render(true); }catch(e){ toast(e.message,{level:"critical",title:"Couldn't do that"}); } }
 async function delRule(id){ if(!await confirmBox("Remove this rule?","It stops applying on every device, and warnings/exceptions for it are cleared.","Remove")) return; await api("/api/rules/"+id,{method:"DELETE"}); toast("Rule removed"); render(); }
 
 /* ======================= live alert notifications ======================= */
-let lastAlertId=0, unseen=0, pendingReqs=0, pollTimer=null;
+let lastAlertId=0, readId=0, recentAlerts=[], pendingList=[], pollTimer=null, lastCount=0;
+const unreadAlerts=()=>recentAlerts.filter(a=>a.id>readId&&a.level!=="info");
+function markRead(){ if(!recentAlerts.length) return; readId=Math.max(readId,recentAlerts[0].id); localStorage.setItem("og_read_"+me.company.id,readId); updateBadge(); }
 function updateBadge(){
-  const n=unseen+pendingReqs;
+  const n=unreadAlerts().length+pendingList.length;
   document.querySelectorAll('.nav[data-p="alerts"]').forEach(b=>{ let x=b.querySelector(".nb"); if(!n){ x&&x.remove(); return; } if(!x){ x=document.createElement("span"); x.className="nb"; b.appendChild(x); } x.textContent=n>99?"99+":n; });
+  const c=$("bellCnt"), bell=$("bellBtn");
+  if(c){ c.textContent=n>99?"99+":n; c.classList.toggle("hidden",!n); }
+  if(bell&&n>lastCount){ bell.classList.remove("ringing"); void bell.offsetWidth; bell.classList.add("ringing"); }
+  lastCount=n;
+  if(navigator.setAppBadge) (n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{});
 }
 function notify(a){
-  toast(`${a.level==="critical"?"⛔":"⚠"} ${a.device}: ${a.message}`);
-  if(!("Notification" in window) || Notification.permission!=="granted") return;
-  const opts={body:a.message, tag:"og-alert-"+a.id, icon:"assets/icons/icon-192.png", badge:"assets/icons/icon-192.png"};
-  const title=`OfficeGuard · ${a.device}`;
+  const crit=a.level==="critical";
+  toast(a.message,{level:a.level==="critical"?"critical":"warning",title:a.device,ms:crit?9000:7000,onclick:()=>go("alerts")});
+  if(!("Notification" in window) || Notification.permission!=="granted" || !document.hidden) return;
+  const opts={body:a.message, tag:"og-alert-"+a.id, icon:"assets/icons/icon-192.png", badge:"assets/icons/icon-192.png", requireInteraction:crit};
+  const title=`${crit?"⛔ ":""}${a.device} · OfficeGuard`;
   (navigator.serviceWorker ? navigator.serviceWorker.ready.then(r=>r.showNotification(title,opts)) : Promise.reject()).catch(()=>{ try{ new Notification(title,opts); }catch{} });
 }
 async function pollAlerts(){
   if(!token||!me) return;
   try{
+    const first=!lastAlertId;
     const [news,reqs]=await Promise.all([api(`/api/alerts?after_id=${lastAlertId}&limit=50`),api("/api/access-requests").catch(()=>[])]);
-    pendingReqs=reqs.length;
+    pendingList=reqs;
     if(news.length){
-      const fresh=lastAlertId?news.filter(a=>a.level!=="info"):[];  // first visit on this browser: don't pop old alerts
-      lastAlertId=Math.max(lastAlertId,...news.map(a=>a.id)); localStorage.setItem("og_last_alert_"+me.company.id,lastAlertId);
-      if(page==="alerts"&&!$("layer").innerHTML) render(true); else unseen+=fresh.length;
-      fresh.slice(0,3).reverse().forEach(notify);
+      recentAlerts=[...news,...recentAlerts].slice(0,60);
+      lastAlertId=recentAlerts[0].id;
+      if(!first) news.filter(a=>a.level!=="info").slice(0,3).reverse().forEach(notify);
+      if(page==="alerts"&&!$("layer").innerHTML) render(true);
     }
+    if(page==="alerts") markRead();
     updateBadge();
+    if($("npanel")) drawNotifs();
   }catch{}
 }
-function startPolling(){ lastAlertId=+localStorage.getItem("og_last_alert_"+me.company.id)||0; unseen=0; if(pollTimer) return; pollAlerts(); pollTimer=setInterval(()=>{ if(!document.hidden||window.Notification?.permission==="granted") pollAlerts(); },15000); }
+function startPolling(){ readId=+localStorage.getItem("og_read_"+me.company.id)||0; lastAlertId=0; recentAlerts=[]; lastCount=0;
+  if(pollTimer) clearInterval(pollTimer); pollAlerts(); pollTimer=setInterval(()=>{ if(!document.hidden||window.Notification?.permission==="granted") pollAlerts(); },15000); }
+
+/* ----- notification center (bell) ----- */
+function toggleNotifs(){
+  if($("npanel")) return closeNotifs();
+  const w=document.createElement("div"); w.id="npanelWrap";
+  w.innerHTML=`<div style="position:fixed;inset:0;z-index:44" onclick="closeNotifs()"></div><div class="npanel" id="npanel" role="dialog" aria-label="Notifications"></div>`;
+  document.body.appendChild(w); drawNotifs(); setTimeout(markRead,1200);
+}
+function closeNotifs(){ const w=$("npanelWrap"); if(w) w.remove(); }
+function drawNotifs(){
+  const el=$("npanel"); if(!el) return;
+  const un=new Set(unreadAlerts().map(a=>a.id));
+  const ic={critical:"⛔",warning:"!",info:"i"};
+  const perm=("Notification" in window)&&Notification.permission==="default";
+  el.innerHTML=`<div class="hd"><b>Notifications</b>${un.size?`<button class="btn ghost sm" onclick="markRead();drawNotifs()">Mark all read</button>`:""}<button class="icon-btn" style="width:32px;height:32px" onclick="closeNotifs()" aria-label="Close">✕</button></div>
+  <div class="ls">
+    ${perm?`<div class="nitem" style="background:var(--accSoft)"><div class="ic">🔔</div><div style="flex:1"><div class="tt">Get pop-ups on this device</div><div class="bd">Be told the moment someone opens a blocked site or asks for access.</div><div class="acts"><button class="btn sm" onclick="enableNotifs()">Turn on</button></div></div></div>`:""}
+    ${pendingList.length?`<div class="ngrp">Access requests · ${pendingList.length}</div>`+pendingList.map(r=>`<div class="nitem request unread"><div class="ic">✋</div><div style="flex:1;min-width:0"><div class="tt">${esc(r.device)} wants ${esc(r.target)}</div>${r.reason?`<div class="bd">“${esc(r.reason)}”</div>`:""}<div class="tm">${ago(r.created_at)}</div>
+      ${can.admin()?`<div class="acts"><select class="inp" id="ndur${r.id}" style="width:auto;padding:5px 30px 5px 10px;font-size:12.5px">${DURS}</select><button class="btn sm" onclick="decideN(${r.id},true)">Approve</button><button class="btn danger sm" onclick="decideN(${r.id},false)">Deny</button></div>`:""}</div></div>`).join(""):""}
+    <div class="ngrp">Recent</div>
+    ${recentAlerts.length?recentAlerts.slice(0,30).map(a=>`<div class="nitem ${a.level}${un.has(a.id)?" unread":""}" onclick="closeNotifs();openDevice(${a.device_id})" style="cursor:pointer"><div class="ic">${ic[a.level]||"i"}</div><div style="flex:1;min-width:0;padding-right:14px"><div class="tt">${esc(a.device)}</div><div class="bd">${esc(a.message)}</div><div class="tm">${ago(a.created_at)}</div></div></div>`).join(""):`<div class="empty">You're all caught up ✨</div>`}
+  </div>
+  <div class="ft"><button class="btn ghost sm" onclick="closeNotifs();go('alerts')">Open all alerts</button></div>`;
+}
+async function decideN(id, approve){
+  const minutes=approve?durMinutes($("ndur"+id).value):null;
+  try{ await api(`/api/access-requests/${id}`,{method:"POST",body:JSON.stringify({approve,minutes})});
+    pendingList=pendingList.filter(r=>r.id!==id); updateBadge(); drawNotifs();
+    toast(approve?"Opened for that person · they'll be told":"Request denied · they'll be told",{level:approve?"success":"info"}); if(page==="alerts") render(true); }
+  catch(e){ toast(e.message,{level:"critical",title:"Couldn't do that"}); }
+}
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeNotifs(); });
 async function enableNotifs(){
-  if(!("Notification" in window)) return toast("This browser can't show notifications. On iPhone, add OfficeGuard to the Home Screen first.");
+  if(!("Notification" in window)) return toast("On iPhone, add OfficeGuard to the Home Screen first, then open it from there.",{level:"warning",title:"Notifications not available here"});
   const p=await Notification.requestPermission();
-  toast(p==="granted"?"Notifications on for this device":"Notifications are blocked in this browser's settings"); render(true);
+  toast(p==="granted"?"You'll get a pop-up for new alerts and requests.":"Allow notifications for this site in your browser settings.",{level:p==="granted"?"success":"warning",title:p==="granted"?"Notifications on":"Notifications blocked"}); render(true);
 }
 
 /* ======================= teams / users / audit ======================= */
@@ -447,10 +504,10 @@ async function pUsers(){
     <td style="text-align:right">${x.id!==me.id?`<button class="btn ghost sm" onclick="resetPw(${x.id},'${esc(x.name)}')">Reset password</button> <button class="btn danger sm" onclick="delUser(${x.id})">Remove</button>`:''}</td></tr>`).join("")}</tbody></table></div>`;
 }
 async function invite(){ try{ const t=$("uTeam").value; const r=await api("/api/users",{method:"POST",body:JSON.stringify({name:$("uName").value,email:$("uEmail").value,role:$("uRole").value,team_id:t?+t:null})});
-  credsDialog(r.name, r.email, r.temp_password); }catch(e){ toast(e.message); } }
-async function patchUser(id,body){ try{ await api(`/api/users/${id}`,{method:"PATCH",body:JSON.stringify(body)}); toast("Updated"); }catch(e){ toast(e.message); render(); } }
+  credsDialog(r.name, r.email, r.temp_password); }catch(e){ toast(e.message,{level:"critical",title:"Couldn't do that"}); } }
+async function patchUser(id,body){ try{ await api(`/api/users/${id}`,{method:"PATCH",body:JSON.stringify(body)}); toast("Updated"); }catch(e){ toast(e.message,{level:"critical",title:"Couldn't do that"}); render(); } }
 async function resetPw(id,name){ if(!await confirmBox(`Reset password for ${name}?`,"They will be signed out and must use the new temporary password.","Reset")) return;
-  try{ const r=await api(`/api/users/${id}/reset-password`,{method:"POST"}); credsDialog(name, null, r.temp_password); }catch(e){ toast(e.message); } }
+  try{ const r=await api(`/api/users/${id}/reset-password`,{method:"POST"}); credsDialog(name, null, r.temp_password); }catch(e){ toast(e.message,{level:"critical",title:"Couldn't do that"}); } }
 function credsDialog(name,email,pw){
   const w=dialog(`<h3 style="margin:0 0 6px">Sign-in details for ${esc(name)}</h3><p class="sub">Shown only once. They will be asked to choose their own password at first sign-in.</p>
     <div class="card" style="padding:12px;font-family:ui-monospace,monospace;font-size:13px">${esc(location.origin)}<br>${email?esc(email)+'<br>':''}${esc(pw)}</div><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn">Done</button></div>`);
@@ -500,7 +557,7 @@ async function rotateTok(){ if(!await confirmBox("Generate a new enrollment toke
 async function logoutAll(){ if(!await confirmBox("Sign out everywhere?","All your sessions, including this one, will be signed out.","Sign out")) return;
   await api("/api/me/logout-all",{method:"POST"}); logout(); }
 async function saveCompany(){ await api("/api/company",{method:"PATCH",body:JSON.stringify({name:$("sName").value,retention_days:+$("sRet").value})}); me=await api("/api/me"); buildNav(); toast("Saved"); }
-async function changePw(){ try{ const r=await api("/api/me/password",{method:"POST",body:JSON.stringify({current:$("pwCur").value,new:$("pwNew").value})}); token=r.token; localStorage.setItem("og_token",token); toast("Password changed · other sessions signed out"); $("pwCur").value=$("pwNew").value=""; }catch(e){ toast(e.message); } }
+async function changePw(){ try{ const r=await api("/api/me/password",{method:"POST",body:JSON.stringify({current:$("pwCur").value,new:$("pwNew").value})}); token=r.token; localStorage.setItem("og_token",token); toast("Password changed · other sessions signed out"); $("pwCur").value=$("pwNew").value=""; }catch(e){ toast(e.message,{level:"critical",title:"Couldn't do that"}); } }
 
 /* ======================= command palette ======================= */
 async function openCmdk(){

@@ -194,8 +194,8 @@ try {
   });
   await check("invalid rule shows a readable error", async () => {
     await page.fill("#rVal", "not a domain"); await page.click("button:has-text('Add rule')");
-    await page.waitForSelector(".toast");
-    assert(!(await page.textContent(".toast")).includes("[object"), "unreadable error");
+    await page.waitForSelector(".ntf.critical");
+    assert(!(await page.textContent(".ntf.critical")).includes("[object"), "unreadable error");
   });
   await check("change a rule's mode from the table", async () => {
     const row = page.locator("tr", { hasText: "tiktok.com" });
@@ -255,9 +255,32 @@ try {
     const tk = await ruleId("tiktok.com");
     await api("/api/agent/heartbeat", { agent: S.agents["PC-HINA"].key, body: { violations: [{ rule_id: tk }] } });
     await page.waitForSelector('aside .nav[data-p="alerts"] .nb', { timeout: 20000 });
-    await page.waitForSelector(".toast >> text=Hina Raza", { timeout: 5000 });
+    await page.waitForSelector(".ntf >> text=Hina Raza", { timeout: 5000 });
+    assert(await page.isVisible("#bellCnt:not(.hidden)"), "bell count missing");
+    await page.screenshot({ path: join(OUT, "11-notification-toast.png") });
+    await page.click("#bellBtn");
+    await page.waitForSelector("#npanel >> text=Opened tiktok.com (monitored)");
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(OUT, "12-notification-center.png") });
+    await page.waitForFunction(() => document.getElementById("bellCnt").classList.contains("hidden"), null, { timeout: 5000 });
+    await page.keyboard.press("Escape");
     await page.click("aside >> text=Alerts");
     await page.waitForFunction(() => !document.querySelector('aside .nav[data-p="alerts"] .nb'));
+  });
+  await check("approve an access request right from the bell", async () => {
+    const tk = await ruleId("tiktok.com");
+    await api(`/api/rules/${tk}`, { method: "PATCH", token: S.owner, body: { mode: "block" } });
+    await api("/api/agent/heartbeat", { agent: S.agents["PC-HINA"].key, body: { access_requests: [{ rule_id: tk, reason: "Brand campaign" }] } });
+    await page.click("aside >> text=Overview");
+    await page.waitForSelector("#bellCnt:not(.hidden)", { timeout: 20000 });
+    await page.click("#bellBtn");
+    await page.waitForSelector("#npanel >> text=Hina Raza wants tiktok.com");
+    await page.selectOption("#npanel select", "30");
+    await page.click("#npanel >> button:has-text('Approve')");
+    await page.waitForSelector(".ntf >> text=Opened for that person");
+    const hb = await api("/api/agent/heartbeat", { agent: S.agents["PC-HINA"].key, body: {} });
+    assert(!hb.blocked_sites.includes("tiktok.com"), "tiktok still blocked for Hina");
+    await page.keyboard.press("Escape");
   });
   await check("teams: create and delete", async () => {
     await page.click("aside >> text=Teams");

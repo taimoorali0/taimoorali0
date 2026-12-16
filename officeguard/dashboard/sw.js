@@ -1,6 +1,6 @@
 // OfficeGuard service worker: caches the app shell so it opens instantly and installs as an app.
 // API calls are never cached (always live data, and private).
-const CACHE = "og-shell-v2";
+const CACHE = "og-shell-v3";
 const SHELL = ["/", "/index.html", "/assets/app.css", "/assets/app.js", "/manifest.json",
   "/assets/icons/icon-192.png", "/assets/icons/icon-512.png"];
 

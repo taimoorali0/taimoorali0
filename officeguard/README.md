@@ -27,11 +27,18 @@ officeguard/
 - **Activity**: apps & websites used, active vs idle, productivity score, activity by hour, people ranking
 - **Blocking**: websites (all browsers, incl. www/m. sub-domains) and apps (.exe), presets, per-device rules
 - **Remote control**: lock, restart, shut down, sign out, on-screen message; history with status
-- **Alerts**: blocked-site attempts, blocked apps closed
+- **Warn first, then block**: per rule choose *Block*, *Warn then block* (1–5 warnings) or *Alert only*.
+  The employee gets a warning pop-up; next time the site is blocked **on that computer only** and the admin
+  is alerted. Only an admin can unblock it or allow it for one person (30 min … always)
+- **Access requests**: employees click *Request access* with a reason; admins approve/deny from the bell
+- **Notifications everywhere**: live pop-ups + bell notification center in the dashboard, phone/desktop
+  notifications (PWA), app badge, and modern pop-ups on the laptops (warning, blocked, approved, admin message)
+- **Alerts**: info / warning / critical levels, blocked-site attempts, blocked apps closed
 - **Roles**: Owner · Admin · Manager (own team only) · Viewer (read-only); **Teams**; invites with forced password change
 - **Audit log** of every sensitive action (who watched which screen, who locked which laptop…)
 - **SaaS**: unlimited companies, fully isolated; plans with device limits
-- **Transparency**: employees see a notice, a tray icon, and a red badge while their screen is viewed
+- **Transparency**: employees see a notice, a tray icon, and a LIVE badge while their screen is viewed
+- **Look**: 2027 black + green/yellow design, glass cards, dark by default (light theme available)
 
 ## Security
 bcrypt passwords + policy · brute-force lockout · 24 h sessions, revoked on password/role change ·

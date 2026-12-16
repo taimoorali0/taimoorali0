@@ -129,10 +129,25 @@ change + team-only view + no admin menus · viewer on iPhone: bottom nav, read-o
 6. Send Message, Lock, Restart → each works; sign in as a different Windows user → agent follows the new session.
 7. Unplug network for 10 minutes, reconnect → that time appears in the report (offline buffer).
 8. Uninstall from *Apps & features* → hosts file clean, nothing left running.
+9. Policies → add `youtube.com` as **Warn then block (1 warning)** → open YouTube on the laptop → dark warning
+   pop-up "Warning 1 of 1", dashboard shows a yellow pop-up + bell badge. Open YouTube again → tab closes,
+   red "Blocked" pop-up, critical alert on the dashboard. Other laptops can still open YouTube.
+10. On the blocked pop-up click **Request access**, type a reason, send → the request appears in the bell and
+    on Alerts. Approve for 1 hour → laptop shows a green "Access approved" pop-up and YouTube opens.
+11. Device → *Website & app rules* → **Unblock** → strikes reset; **Remove exception** → blocked again next visit.
+12. Send Message → modern card with an OK button in the bottom-right corner; it stays until OK is clicked.
+
+### Automated tests for these features
+| Area | Tests |
+|---|---|
+| Warn → block → unblock, per-person, limits 1–5, block/alert modes, allow expiry/always/revoke, approve/deny + notices, admin-only, tenant isolation, cleanup | `server/tests/test_restrictions.py` (11) |
+| Visit counting, keep-going strikes, local block, search pages not counted, messages | `agent/tests/test_policy.py` (12) |
+| Real agent ↔ real server: warn → block → request → approve | `agent/tests/test_e2e.py` |
+| Dashboard: rule modes, warn-then-block flow, unblock for one person, approve from Alerts and from the bell, live pop-ups + badge | `dashboard/tests/e2e.mjs` (25) |
 
 ## How to run
 ```bash
-cd server && pip install -r requirements-dev.txt && pytest -q                    # 53 tests
-cd agent  && pip install -r requirements-dev.txt && xvfb-run -a pytest -q        # 20 tests (Windows: pytest -q)
+cd server && pip install -r requirements-dev.txt && pytest -q                    # 65 tests
+cd agent  && pip install -r requirements-dev.txt && xvfb-run -a pytest -q        # 32 tests (Windows: pytest -q)
 cd dashboard/tests && npm i playwright && npx playwright install chromium && node e2e.mjs
 ```

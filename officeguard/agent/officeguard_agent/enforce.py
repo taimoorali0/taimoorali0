@@ -62,6 +62,14 @@ def kill_blocked_apps(blocked: set[str]) -> list[str]:
     return killed
 
 
+def _admin_message(text: str):
+    try:
+        from . import ui
+        ui.admin_message(text)  # modern card; falls back to a Windows message box
+    except Exception:
+        winapi.message_box(text)
+
+
 def run_command(cmd: dict) -> bool:
     """Execute a remote command. Returns True when it was carried out."""
     action, payload = cmd.get("action"), cmd.get("payload") or ""
@@ -75,7 +83,7 @@ def run_command(cmd: dict) -> bool:
     if action == "logoff":
         return winapi.logoff() or not IS_WIN
     if action == "message":
-        threading.Thread(target=winapi.message_box, args=(payload,), daemon=True).start()
+        threading.Thread(target=_admin_message, args=(payload,), daemon=True).start()
         return True
     log.warning("unknown command %r", action)
     return False

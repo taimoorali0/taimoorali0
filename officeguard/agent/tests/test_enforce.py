@@ -55,7 +55,7 @@ def test_protected_processes_never_killed():
 def test_run_command_dispatch(monkeypatch):
     calls = []
     monkeypatch.setattr(enforce.winapi, "run", lambda cmd: calls.append(cmd) or True)
-    monkeypatch.setattr(enforce.winapi, "message_box", lambda text, *a: calls.append(["msg", text]))
+    monkeypatch.setattr(enforce, "_admin_message", lambda text: calls.append(["msg", text]))
     # never lock / sign out the machine running the tests
     monkeypatch.setattr(enforce.winapi, "lock_workstation", lambda: calls.append(["lock"]) or True)
     monkeypatch.setattr(enforce.winapi, "logoff", lambda: calls.append(["logoff"]) or True)
