@@ -46,7 +46,9 @@ def test_config_load(tmp_path):
     p.write_text('{"server": "https://og.example.com/", "enroll_token": "abc", "custom": 1}')
     c = Config.load(p)
     assert c.server == "https://og.example.com" and c.sync_seconds == 30 and c.extra == {"custom": 1}
-    p.write_text('{"server": "og.example.com"}')
+    p.write_text('{"server": "og.example.com"}')  # scheme added for addresses typed without it
+    assert Config.load(p).server == "http://og.example.com"
+    p.write_text('{"server": ""}')
     with pytest.raises(ValueError):
         Config.load(p)
     with pytest.raises(FileNotFoundError):

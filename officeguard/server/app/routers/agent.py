@@ -10,16 +10,27 @@ from ..core.db import get_db, utcnow
 from ..core.deps import current_device
 from ..core.security import client_ip, limiter, new_secret, sha256
 from ..models import Alert, Command, Company, Device, Screenshot, Activity
-from ..schemas import EnrollIn, HeartbeatIn
+from ..schemas import EnrollIn, HeartbeatIn, TokenCheckIn
 from ..services import live, restrictions
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
 
+@router.post("/check-token")
+def check_token(data: TokenCheckIn, request: Request, db: Session = Depends(get_db)):
+    """Used by the installer to tell the person straight away if the address and token are right."""
+    limiter.check("check:" + client_ip(request), 30, 3600)
+    company = db.query(Company).filter_by(enroll_token=data.enroll_token.strip()).first()
+    if not company:
+        raise HTTPException(401, "Invalid enrollment token")
+    used = db.query(Device).filter_by(company_id=company.id).count()
+    return {"ok": True, "company": company.name, "devices": used, "max_devices": company.max_devices}
+
+
 @router.post("/enroll")
 def enroll(data: EnrollIn, request: Request, db: Session = Depends(get_db)):
     limiter.check("enroll:" + client_ip(request), 30, 3600)
-    company = db.query(Company).filter_by(enroll_token=data.enroll_token).first()
+    company = db.query(Company).filter_by(enroll_token=data.enroll_token.strip()).first()
     if not company:
         raise HTTPException(401, "Invalid enrollment token")
     key = new_secret(32)  # only its hash is stored

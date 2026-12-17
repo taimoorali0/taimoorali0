@@ -8,6 +8,15 @@ def test_enroll_requires_valid_token(client, world):
     assert r.status_code == 401
 
 
+def test_installer_checks_token(client, world):
+    r = client.post("/api/agent/check-token", json={"enroll_token": "  " + world.enroll_token + " "})
+    assert r.status_code == 200 and r.json()["ok"] and r.json()["company"]
+    assert client.post("/api/agent/check-token", json={"enroll_token": "wrong-token-123"}).status_code == 401
+    # a token pasted with spaces still enrolls
+    r = client.post("/api/agent/enroll", json={"enroll_token": world.enroll_token + " ", "hostname": "PC-SPACE"})
+    assert r.status_code == 200
+
+
 def test_enroll_and_heartbeat(client, world):
     did = world.enroll("PC-1", "Sara")
     resp = world.heartbeat("PC-1", current_app="excel.exe", current_title="Budget.xlsx", idle_seconds=3)

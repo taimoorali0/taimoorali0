@@ -534,9 +534,10 @@ async function pSettings(){
       <li>Run <b>OfficeGuard-Setup.exe</b> on the laptop as administrator</li>
       <li>Enter the server address and enrollment token below</li>
       <li>Done — the laptop appears under Devices within a minute</li></ol>
-    <label class="sub">Server address<input class="inp" readonly value="${esc(API)}" onclick="this.select()"></label>
+    <label class="sub">Server address — type it exactly like this on the laptop<input class="inp" readonly id="srvAddr" value="${esc(API)}" onclick="this.select()"></label>
+    ${/^(localhost|127\.|\[::1\])/.test(location.hostname)?`<div class="sub" style="margin-top:6px;color:var(--warn)">⚠ You opened the dashboard on the server itself (${esc(location.hostname)}). Laptops can't use this address — open the dashboard with the server's network address instead, e.g. <b>http://192.168.x.x:${esc(location.port||"80")}</b>, and use that.</div>`:""}
     <label class="sub" style="display:block;margin-top:8px">Enrollment token<input class="inp" readonly id="enrTok" value="${esc(c.enroll_token)}" onclick="this.select()"></label>
-    <div class="row" style="margin-top:10px"><button class="btn ghost sm" onclick="navigator.clipboard.writeText($('enrTok').value).then(()=>toast('Token copied'))">Copy token</button>
+    <div class="row" style="margin-top:10px"><button class="btn ghost sm" onclick="navigator.clipboard.writeText($('srvAddr').value).then(()=>toast('Address copied'))">Copy address</button><button class="btn ghost sm" onclick="navigator.clipboard.writeText($('enrTok').value).then(()=>toast('Token copied'))">Copy token</button>
       <button class="btn ghost sm" onclick="rotateTok()">Generate new token</button></div>
     <p class="sub" style="margin-bottom:4px">Mass deployment (Group Policy / Intune), silent install:</p>
     <pre style="background:var(--panel2);border-radius:10px;padding:10px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all">OfficeGuard-Setup.exe /VERYSILENT /SERVER=${esc(API)} /TOKEN=${esc(c.enroll_token)}</pre></div>

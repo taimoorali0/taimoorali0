@@ -34,6 +34,10 @@ class SignupIn(BaseModel):
         return v
 
 
+class TokenCheckIn(BaseModel):
+    enroll_token: str = Field(max_length=100)
+
+
 class EnrollIn(BaseModel):
     enroll_token: str = Field(max_length=100)
     hostname: str = Field(min_length=1, max_length=200)

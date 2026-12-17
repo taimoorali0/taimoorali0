@@ -16,6 +16,17 @@ def data_dir() -> Path:
     return Path.home() / ".officeguard"
 
 
+def clean_server(url: str) -> str:
+    """'192.168.1.5:8090/#overview ' -> 'http://192.168.1.5:8090' (people paste the browser address)."""
+    url = (url or "").strip().split("#")[0].split("?")[0].strip()
+    if url and "://" not in url:
+        url = "http://" + url
+    for tail in ("/index.html", "/download/OfficeGuard-Setup.exe"):
+        if url.endswith(tail):
+            url = url[: -len(tail)]
+    return url.rstrip("/")
+
+
 @dataclass
 class Config:
     server: str
@@ -33,7 +44,8 @@ class Config:
         if not path.exists():
             raise FileNotFoundError(f"Config not found: {path}")
         raw = json.loads(path.read_text(encoding="utf-8-sig"))
-        if not raw.get("server", "").startswith(("http://", "https://")):
+        raw["server"] = clean_server(raw.get("server", ""))
+        if not raw["server"].startswith(("http://", "https://")):
             raise ValueError("config.json: 'server' must start with http:// or https://")
         known = {k: raw.pop(k) for k in list(raw) if k in cls.__dataclass_fields__ and k != "extra"}
         cfg = cls(**known, extra=raw)
