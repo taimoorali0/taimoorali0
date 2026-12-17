@@ -1,10 +1,12 @@
 """OfficeGuard API - multi-tenant (SaaS) laptop monitoring & control."""
 import logging
 
-from fastapi import FastAPI, Request
+from datetime import datetime, timezone
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
@@ -49,6 +51,25 @@ def create_app() -> FastAPI:
         except Exception:
             log.exception("health check failed")
             return JSONResponse({"status": "error", "version": __version__}, status_code=503)
+
+    # Laptop installer, put on the server by the operator (deploy/install_ubuntu.sh copies it).
+    # Public on purpose: it is useless without the company's enrollment token.
+    installer = settings.data_dir / "downloads" / "OfficeGuard-Setup.exe"
+
+    @app.get("/api/installer", tags=["health"])
+    def installer_info():
+        if not installer.is_file():
+            return {"available": False}
+        st = installer.stat()
+        return {"available": True, "url": "/download/OfficeGuard-Setup.exe", "size": st.st_size,
+                "updated": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat()}
+
+    @app.get("/download/OfficeGuard-Setup.exe", include_in_schema=False)
+    def download_installer():
+        if not installer.is_file():
+            raise HTTPException(404, "The installer has not been put on this server yet")
+        return FileResponse(installer, filename="OfficeGuard-Setup.exe",
+                            media_type="application/vnd.microsoft.portable-executable")
 
     for r in (auth.router, agent.router, devices.router, policies.router, org.router, analytics.router):
         app.include_router(r)

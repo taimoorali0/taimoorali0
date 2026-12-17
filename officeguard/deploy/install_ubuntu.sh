@@ -83,6 +83,20 @@ echo "==> Applying database migrations"
 set -a; . "$ENVF"; set +a
 (cd "$APP/server" && "$APP/venv/bin/alembic" upgrade head)
 
+echo "==> Laptop installer (Download button in the dashboard)"
+mkdir -p "$APP/data/downloads"
+UHOME="$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)"
+EXE="${OG_INSTALLER:-$(ls -t "$SRC"/OfficeGuard-Setup*.exe "$UHOME"/OfficeGuard-Setup*.exe \
+       "$UHOME"/Downloads/OfficeGuard-Setup*.exe 2>/dev/null | head -1 || true)}"
+if [ -n "$EXE" ] && [ -f "$EXE" ] && [ "$(head -c2 "$EXE")" = "MZ" ]; then
+  install -m 644 "$EXE" "$APP/data/downloads/OfficeGuard-Setup.exe"
+  echo "    using $EXE"
+elif [ -f "$APP/data/downloads/OfficeGuard-Setup.exe" ]; then
+  echo "    keeping the installer already on the server"
+else
+  echo "    not found: copy OfficeGuard-Setup.exe to your home folder and run this again"
+fi
+
 chown -R root:root "$APP"; chown -R officeguard:officeguard "$APP/data"; chmod 750 "$APP/data"
 
 echo "==> Creating service (auto-starts on boot)"

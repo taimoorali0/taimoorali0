@@ -2,7 +2,7 @@
 // (simulating Windows agents), then drives the dashboard in Chromium like a user would.
 // Run:  node e2e.mjs        (needs python with server requirements, and the playwright package)
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -44,8 +44,8 @@ async function api(path, { method, token, agent, body, form, raw } = {}) {
   return j;
 }
 
+const tmp = mkdtempSync(join(tmpdir(), "og-e2e-"));
 async function startServer() {
-  const tmp = mkdtempSync(join(tmpdir(), "og-e2e-"));
   const py = process.env.PYTHON || "python3";
   const srv = spawn(py, ["-m", "uvicorn", "app.main:app", "--port", String(PORT)], {
     cwd: join(here, "..", "..", "server"),
@@ -307,6 +307,17 @@ try {
     await page.waitForSelector("text=OfficeGuard-Setup.exe");
     await page.waitForSelector("text=Alert notifications");
     assert((await page.inputValue("#enrTok")).length > 10, "no token");
+  });
+  await check("settings: Download installer button downloads the .exe", async () => {
+    assert(!(await page.$("#dlBtn")), "button shown before the installer is on the server");
+    mkdirSync(`${tmp}/data/downloads`, { recursive: true });
+    writeFileSync(`${tmp}/data/downloads/OfficeGuard-Setup.exe`, Buffer.concat([Buffer.from("MZ"), Buffer.alloc(3 * 1048576)]));
+    await page.click("aside >> text=Overview"); await page.click("aside >> text=Settings");
+    await page.waitForSelector("#dlBtn >> text=Download installer");
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dlBtn")]);
+    assert(dl.suggestedFilename() === "OfficeGuard-Setup.exe", "wrong file name " + dl.suggestedFilename());
+    const p = await dl.path(); assert(statSync(p).size === 3 * 1048576 + 2, "wrong size");
+    await page.screenshot({ path: join(OUT, "16-download-button.png") });
   });
   await check("Ctrl+K command palette jumps to a device", async () => {
     await page.keyboard.press("Control+k"); await page.keyboard.type("hina"); await page.keyboard.press("Enter");

@@ -524,8 +524,12 @@ async function pAudit(){
 async function pSettings(){
   me = await api("/api/me"); const c=me.company;
   const cfg=JSON.stringify({server:API,enroll_token:c.enroll_token,employee_name:"Employee Name",interval_seconds:5,sync_seconds:30},null,2);
+  const inst=await api("/api/installer").catch(()=>({available:false}));
   $("page").innerHTML=`<div class="grid half">
   ${can.admin()?`<div class="card"><h3>Add a Windows device</h3>
+    ${inst.available?`<a class="btn dl" id="dlBtn" href="${esc(inst.url)}" download="OfficeGuard-Setup.exe"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download installer<span class="sz">${(inst.size/1048576).toFixed(0)} MB · Windows</span></a>
+      <div class="sub" style="margin-top:6px">Tip: open this page on the laptop itself and click the button, or share this link: <b>${esc(API)}/download/OfficeGuard-Setup.exe</b></div>`
+     :`<div class="sub" style="margin:8px 0;padding:10px 12px;border:1px dashed var(--line);border-radius:12px">The <b>Download installer</b> button appears here once <b>OfficeGuard-Setup.exe</b> is on the server: copy it to your home folder on the Ubuntu server and run <code>sudo bash deploy/install_ubuntu.sh</code> again.</div>`}
     <ol style="padding-left:18px;color:var(--ink2);line-height:1.9;margin:10px 0">
       <li>Run <b>OfficeGuard-Setup.exe</b> on the laptop as administrator</li>
       <li>Enter the server address and enrollment token below</li>
@@ -602,3 +606,5 @@ function netBanner(){ let b=$("offline"); if(navigator.onLine){ if(b) b.remove()
   if(!b){ b=document.createElement("div"); b.id="offline"; b.className="toast"; b.style.background="var(--bad)"; b.style.color="#fff"; b.textContent="You are offline — showing last loaded data"; document.body.appendChild(b); } }
 addEventListener("online",netBanner); addEventListener("offline",netBanner);
 if(token) start(); else $("authView").classList.remove("hidden");
+// login page: "Download the laptop app" link when the installer is on this server
+fetch(API+"/api/installer").then(r=>r.json()).then(i=>{ if(i.available) $("authDl").classList.remove("hidden"); }).catch(()=>{});

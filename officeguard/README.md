@@ -40,6 +40,12 @@ officeguard/
 - **Transparency**: employees see a notice, a tray icon, and a LIVE badge while their screen is viewed
 - **Look**: 2027 black + green/yellow design, glass cards, dark by default (light theme available)
 
+## Download button for the laptop app
+Copy `OfficeGuard-Setup.exe` to your home folder on the Ubuntu server, e.g. from a Windows PC:
+`scp -P 2222 %USERPROFILE%\Downloads\OfficeGuard-Setup.exe <user>@<server-ip>:~` — then run
+`sudo bash deploy/install_ubuntu.sh` again. Settings → **Download installer** (and a link on the sign-in page)
+then downloads it straight from your server: `http://<server>/download/OfficeGuard-Setup.exe`.
+
 ## Security
 bcrypt passwords + policy · brute-force lockout · 24 h sessions, revoked on password/role change ·
 device keys stored only as SHA-256 · strict security headers (CSP, HSTS, no framing) · input validation on
