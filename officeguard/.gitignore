@@ -1,0 +1,12 @@
+*.db
+__pycache__/
+.pytest_cache/
+data/
+.env
+agent/build/
+agent/dist/
+agent/*.spec
+agent/agent-logs/
+node_modules/
+dashboard/tests/out/
+dashboard/tests/package-lock.json

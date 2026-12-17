@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OfficeGuard</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OfficeGuard">
+<meta name="description" content="OfficeGuard - device monitoring dashboard">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<!-- ============ AUTH ============ -->
+<div id="authView" class="auth hidden">
+  <div class="hero">
+    <div class="brand" style="padding:0"><div class="logo">◆</div>OfficeGuard</div>
+    <div>
+      <h2>See your workplace clearly. Protect it simply.</h2>
+      <div class="feat">● Live screens &amp; recordings</div>
+      <div class="feat">● Productivity insights by team</div>
+      <div class="feat">● Block websites &amp; apps in one click</div>
+      <div class="feat">● Roles, teams &amp; full audit trail</div>
+    </div>
+    <div class="sub" style="color:#9aa59a">Transparent monitoring for company-owned Windows devices.</div>
+  </div>
+  <div class="form"><div>
+    <h2 id="authTitle" style="letter-spacing:-.02em;margin:0 0 4px">Welcome back</h2>
+    <p class="sub" id="authSub" style="margin:0 0 22px">Sign in to your workspace</p>
+    <div id="signupFields" class="hidden"><input class="inp" id="company" placeholder="Company name"><input class="inp" id="name" placeholder="Your full name"></div>
+    <input class="inp" id="email" type="email" placeholder="Work email" autocomplete="username">
+    <input class="inp" id="password" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doAuth()">
+    <button class="btn" style="width:100%;justify-content:center;padding:11px" onclick="doAuth()">Continue</button>
+    <p class="sub" id="authErr" style="color:var(--bad)"></p>
+    <p class="sub"><a href="#" onclick="toggleSignup();return false" id="authSwitch">New company? Create a workspace →</a></p>
+    <p class="sub hidden" id="authDl"><a class="authdl" href="/download/OfficeGuard-Setup.exe" download="OfficeGuard-Setup.exe">⬇ Download the laptop app (Windows)</a></p>
+  </div></div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="appView" class="shell hidden">
+  <aside id="sidebar"></aside>
+  <main>
+    <div class="top">
+      <h1 id="pageTitle">Overview</h1>
+      <div class="search" onclick="openCmdk()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search devices, pages…</span><span class="kbd">Ctrl K</span></div>
+      <button class="icon-btn bell" id="bellBtn" title="Notifications" aria-label="Notifications" onclick="toggleNotifs()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="cnt hidden" id="bellCnt"></span></button>
+      <button class="icon-btn" title="Toggle theme" onclick="toggleTheme()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+    </div>
+    <div id="page"></div>
+  </main>
+  <nav class="mobile-nav" id="mobileNav"></nav>
+</div>
+
+<div id="layer"></div>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

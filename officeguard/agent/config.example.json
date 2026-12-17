@@ -1,0 +1,7 @@
+{
+  "server": "https://officeguard.yourcompany.com",
+  "enroll_token": "PASTE_TOKEN_FROM_DASHBOARD_SETTINGS",
+  "employee_name": "",
+  "interval_seconds": 5,
+  "sync_seconds": 30
+}

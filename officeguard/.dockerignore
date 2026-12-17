@@ -1,0 +1,7 @@
+**/__pycache__
+**/*.db
+**/data
+**/node_modules
+**/tests/out
+agent
+screenshots
